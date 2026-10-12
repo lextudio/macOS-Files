@@ -92,9 +92,12 @@
         <ProjectReference Include="..\Files.App.UnoVirtualization\Files.App.UnoVirtualization.csproj" />
     </ItemGroup>
 
-    <!--  Desktop rendering backend: X11  -->
+    <!--  Desktop rendering backend: X11 on Linux, AppKit on macOS  -->
     <ItemGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)' And '$(FilesDesktopOS)' != 'macOS'">
         <PackageReference Include="Uno.WinUI.Runtime.Skia.X11" />
+    </ItemGroup>
+    <ItemGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)' And '$(FilesDesktopOS)' == 'macOS'">
+        <PackageReference Include="Uno.WinUI.Runtime.Skia.MacOS" />
     </ItemGroup>
 
     <!--  Native Wayland host (default for the Linux desktop target, see Directory.Build.props); X11 stays the fallback  -->
@@ -106,6 +109,18 @@
         <PackageReference Include="Uno.WinUI.Runtime.Skia.Wayland" />
     </ItemGroup>
 
+    <ItemGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)' And '$(FilesDesktopOS)' == 'macOS'">
+        <ProjectReference Include="..\Files.Platform.MacOS\Files.Platform.MacOS.csproj" />
+        <PackageReference Include="LeXtudio.DevFlow.Agent.Uno" />
+    </ItemGroup>
+
+    <PropertyGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)' And '$(FilesDesktopOS)' == 'macOS'">
+        <DefineConstants>$(DefineConstants);DESKTOP_MACOS</DefineConstants>
+        <!--  DevFlow's Core and Uno packages both ship the same CliclickSharp helper at publish time.  -->
+        <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
+        <!--  Uno's Skia font/asset resolution is not trim-safe: trimming drops it and icon glyphs render as tofu.  -->
+        <PublishTrimmed>false</PublishTrimmed>
+    </PropertyGroup>
     <ItemGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)' And '$(FilesDesktopOS)' != 'macOS'">
         <ProjectReference Include="..\Files.Platform.Linux\Files.Platform.Linux.csproj" />
     </ItemGroup>
@@ -147,6 +162,23 @@
         <Compile Remove="Utils\Shell\**" />
         <Compile Include="Utils\Shell\ShellHelpers.cs" />
     </ItemGroup>
+    <!--  macOS-only sources (*.MacOS.cs) build only for the macOS desktop target  -->
+    <ItemGroup Condition="'$(TargetFramework)' != '$(DesktopTargetFramework)' Or '$(FilesDesktopOS)' != 'macOS'">
+        <Compile Remove="**\*.MacOS.cs" />
+    </ItemGroup>
+
+    <!--  Linux-only App-layer sources: replaced by a *.MacOS.cs counterpart on macOS  -->
+    <ItemGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)' And '$(FilesDesktopOS)' == 'macOS'">
+        <Compile Remove="Services\Storage\StorageNetworkService.Linux.cs" />
+        <Compile Remove="MainWindow.Linux.cs" />
+        <Compile Remove="Platforms\Desktop\Program.Linux.cs" />
+        <Compile Remove="Services\App\AppResourcesService.Linux.cs" />
+        <!--  macOS uses MacOSIconHelper (NSWorkspace), never the freedesktop icon theme.  -->
+        <Compile Remove="Platforms\Desktop\Services\LinuxIconHelper.cs" />
+        <!--  Inbound drag/drop uses Uno storage items, not the XDND uri-list clipboard format.  -->
+        <Compile Remove="Utils\Storage\Operations\FilesystemHelpers.Linux.cs" />
+    </ItemGroup>
+
     <ItemGroup>
         <AdditionalFiles Include="Strings\en-US\Resources.resw" />
     </ItemGroup>
