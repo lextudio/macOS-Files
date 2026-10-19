@@ -7,6 +7,12 @@ namespace Files.App.Data.Contracts
 {
 	public interface INavigationControlItem : IComparable<INavigationControlItem>, INotifyPropertyChanged, ISidebarItemModel, ISidebarItemPresentationModel
 	{
+#if DESKTOP_MACOS
+		// macOS exposes the row's icon pixel size from the "Sidebar icon size" system setting. Every navigation
+		// row must report the same size, or the auto-sized icon column shifts its caption by the difference.
+		int ISidebarItemPresentationModel.IconSize => MacOSSidebarAppearance.IconPixelSize;
+#endif
+
 		public SectionType Section { get; }
 
 		public NavigationControlItemType ItemType { get; }
