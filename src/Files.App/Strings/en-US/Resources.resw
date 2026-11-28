@@ -5178,4 +5178,7 @@
   <data name="TimeMachineBackingUp" xml:space="preserve">
     <value>Time Machine: backing up {0}</value>
   </data>
+  <data name="TimeMachineStopBackup" xml:space="preserve">
+    <value>Stop backing up</value>
+  </data>
 </root>

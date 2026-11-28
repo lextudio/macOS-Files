@@ -4,7 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Globalization;
+using Files.Platform.Abstractions.Volumes;
 
 namespace Files.Platform.MacOS
 {
@@ -16,60 +16,16 @@ namespace Files.Platform.MacOS
 	{
 		/// <summary>Returns the mount points of the configured Time Machine destinations.</summary>
 		public static IReadOnlyList<string> GetDestinationMountPoints()
-		{
-			var result = new List<string>();
-			foreach (var line in Run("destinationinfo"))
-			{
-				var trimmed = line.TrimStart();
-				if (!trimmed.StartsWith("Mount Point", StringComparison.Ordinal))
-					continue;
-
-				var separator = line.IndexOf(':');
-				if (separator < 0)
-					continue;
-
-				var mountPoint = line[(separator + 1)..].Trim();
-				if (mountPoint.Length > 0 && !result.Contains(mountPoint))
-					result.Add(mountPoint);
-			}
-
-			return result;
-		}
+			=> TimeMachineOutput.ParseDestinationMountPoints(Run("destinationinfo"));
 
 		/// <summary>Returns the current backup status (running, percent complete and destination).</summary>
-		public static (bool Running, double Percent, string? MountPoint) GetStatus()
-		{
-			var running = false;
-			var percent = 0d;
-			string? mountPoint = null;
+		public static TimeMachineStatus GetStatus()
+			=> TimeMachineOutput.ParseStatus(Run("status"));
 
-			foreach (var line in Run("status"))
-			{
-				var trimmed = line.Trim();
-				if (trimmed.StartsWith("Running =", StringComparison.Ordinal))
-					running = trimmed.TrimEnd(';').Trim().EndsWith('1');
-				else if (trimmed.StartsWith("Percent =", StringComparison.Ordinal))
-					percent = ParseValue(trimmed);
-				else if (trimmed.StartsWith("DestinationMountPoint =", StringComparison.Ordinal))
-					mountPoint = Value(trimmed);
-			}
+		/// <summary>Stops the backup that is running (<c>tmutil stopbackup</c>).</summary>
+		public static void StopBackup() => Run("stopbackup");
 
-			return (running, percent, mountPoint);
-		}
-
-		private static double ParseValue(string line)
-		{
-			var value = Value(line);
-			return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0d;
-		}
-
-		private static string? Value(string line)
-		{
-			var separator = line.IndexOf('=');
-			return separator < 0 ? null : line[(separator + 1)..].Trim().Trim('"', ';').Trim();
-		}
-
-		private static IReadOnlyList<string> Run(string verb)
+		private static string Run(string verb)
 		{
 			try
 			{
@@ -83,15 +39,31 @@ namespace Files.Platform.MacOS
 
 				using var process = Process.Start(startInfo);
 				if (process is null)
-					return [];
+					return string.Empty;
 
-				var output = process.StandardOutput.ReadToEnd();
-				process.WaitForExit(3000);
-				return output.Split('\n');
+				// Drain both pipes concurrently; reading them one after the other can deadlock on a full pipe
+				var output = process.StandardOutput.ReadToEndAsync();
+				_ = process.StandardError.ReadToEndAsync();
+
+				// A hung tmutil must not block the poll loop
+				if (!process.WaitForExit(3000))
+				{
+					try
+					{
+						process.Kill(entireProcessTree: true);
+					}
+					catch (Exception killException) when (killException is InvalidOperationException or NotSupportedException)
+					{
+					}
+
+					return output.Wait(TimeSpan.FromMilliseconds(500)) ? output.Result : string.Empty;
+				}
+
+				return output.GetAwaiter().GetResult();
 			}
 			catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or System.IO.IOException)
 			{
-				return [];
+				return string.Empty;
 			}
 		}
 	}

@@ -152,9 +152,8 @@ namespace Files.App.Utils
 						item.IconData = timeMachineIcon;
 
 					var status = Files.Platform.MacOS.MacOSTimeMachine.GetStatus();
-					item.ToolTip = status.Running && status.MountPoint == mount.MountPoint
-						? Strings.TimeMachineBackingUp.GetLocalizedFormatResource(status.Percent.ToString("P0"))
-						: Strings.TimeMachine.GetLocalizedResource();
+					item.AttachTimeMachine(mount.MountPoint);
+					item.ApplyBackupStatus(status.Running && status.MountPoint == mount.MountPoint, status.Percent);
 				}
 #endif
 				if (item.MenuOptions is { } options)
