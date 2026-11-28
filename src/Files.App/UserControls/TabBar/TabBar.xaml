@@ -257,6 +257,7 @@
 						Grid.ColumnSpan="2"
 						HorizontalAlignment="Stretch"
 						VerticalAlignment="Stretch"
+						DoubleTapped="DragAreaRectangle_DoubleTapped"
 						Fill="Transparent"
 						Loaded="DragAreaRectangle_Loaded" />
 

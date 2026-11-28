@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml.Input;
 
 namespace Files.App.UserControls.TabBar
 {
@@ -58,6 +59,19 @@ namespace Files.App.UserControls.TabBar
 		private void MaximizeWindow_Click(object sender, RoutedEventArgs e)
 		{
 			MainWindow.Instance.ToggleWindowMaximize();
+		}
+
+		/// <summary>
+		/// macOS extends the content under the title bar, so AppKit never sees a double-click on the empty
+		/// strip to the right of the tabs; do what the system does for a title bar and zoom the window.
+		/// </summary>
+		private void DragAreaRectangle_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+		{
+			if (!OperatingSystem.IsMacOS())
+				return;
+
+			MainWindow.Instance.ToggleWindowMaximize();
+			e.Handled = true;
 		}
 
 		private void CloseWindow_Click(object sender, RoutedEventArgs e) => MainWindow.Instance.Close();
