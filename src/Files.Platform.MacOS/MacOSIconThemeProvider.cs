@@ -27,6 +27,10 @@ namespace Files.Platform.MacOS
 			=> Task.FromResult<IconLookupResult?>(null);
 
 		/// <inheritdoc/>
+		public uint GetNativeSize(uint size, int scale = 1)
+			=> size;
+
+		/// <inheritdoc/>
 		public Task<IReadOnlyList<IconLookupResult>> ResolveIconCandidatesAsync(IReadOnlyList<string> iconNames, uint size, int scale = 1, CancellationToken cancellationToken = default)
 			=> Task.FromResult<IReadOnlyList<IconLookupResult>>([]);
 	}

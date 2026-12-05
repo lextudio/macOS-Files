@@ -17,7 +17,11 @@ namespace Files.App
 		/// Gets invoked when the application is launched. Single instance handling and activation redirection are TODO
 		/// (planned behind <c>ISingleInstanceService</c>).
 		/// </summary>
+#if DESKTOP_MACOS
+		protected override async void OnLaunched(LaunchActivatedEventArgs e)
+#else
 		protected override void OnLaunched(LaunchActivatedEventArgs e)
+#endif
 		{
 			UiDispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
 

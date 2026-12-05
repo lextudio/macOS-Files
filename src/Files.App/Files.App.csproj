@@ -153,6 +153,10 @@
     <PropertyGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)'">
         <DefaultItemExcludes>$(DefaultItemExcludes);Assets/Libraries/**;Assets/FilesOpenDialog/**;Assets/WSL/**;Assets/tile-0-*.png;Assets/AppTiles/**/*.png</DefaultItemExcludes>
     </PropertyGroup>
+    <!--  The libmpv/WebKit previews are Linux-only; Uno's late XAML globs honor DefaultItemExcludes.  -->
+    <PropertyGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)' And '$(FilesDesktopOS)' == 'macOS'">
+        <DefaultItemExcludes>$(DefaultItemExcludes);UserControls/FilePreviews/LinuxHtmlPreview.xaml;UserControls/FilePreviews/LinuxMediaPreview.xaml</DefaultItemExcludes>
+    </PropertyGroup>
     <ItemGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)'">
         <Content Include="Assets/AppTiles/Dev/SplashScreen.scale-*.png" />
     </ItemGroup>
@@ -172,6 +176,10 @@
         <Compile Remove="Services\Storage\StorageNetworkService.Linux.cs" />
         <Compile Remove="MainWindow.Linux.cs" />
         <Compile Remove="Platforms\Desktop\Program.Linux.cs" />
+        <Compile Remove="UserControls\FilePreviews\LinuxHtmlPreview.xaml.cs" />
+        <Compile Remove="UserControls\FilePreviews\LinuxMediaPreview.xaml.cs" />
+        <Page Remove="UserControls\FilePreviews\LinuxHtmlPreview.xaml" />
+        <Page Remove="UserControls\FilePreviews\LinuxMediaPreview.xaml" />
         <Compile Remove="Services\App\AppResourcesService.Linux.cs" />
         <!--  macOS uses MacOSIconHelper (NSWorkspace), never the freedesktop icon theme.  -->
         <Compile Remove="Platforms\Desktop\Services\LinuxIconHelper.cs" />

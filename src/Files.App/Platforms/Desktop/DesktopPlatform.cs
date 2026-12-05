@@ -47,6 +47,28 @@ namespace Files.App
 #endif
 
 		/// <summary>
+		/// Gets the palette for themed monochrome icons, following the application theme.
+		/// </summary>
+		public static Files.Platform.Posix.Icons.IconColorScheme CurrentIconColorScheme
+		{
+			get
+			{
+#if DESKTOP_MACOS
+				var mode = Ioc.Default.GetService<IAppThemeModeService>()?.AppThemeMode ?? Microsoft.UI.Xaml.ElementTheme.Default;
+				var isDark = mode switch
+				{
+					Microsoft.UI.Xaml.ElementTheme.Dark => true,
+					Microsoft.UI.Xaml.ElementTheme.Light => false,
+					_ => Microsoft.UI.Xaml.Application.Current.RequestedTheme == Microsoft.UI.Xaml.ApplicationTheme.Dark,
+				};
+				return Files.Platform.Posix.Icons.IconColorScheme.ForTheme(isDark);
+#else
+				return Files.App.Utils.Storage.LinuxIconHelper.CurrentColorScheme;
+#endif
+			}
+		}
+
+		/// <summary>
 		/// Starts or stops the desktop's file manager service (FileManager1 on Linux).
 		/// </summary>
 		public static Task SetDefaultFileManagerAsync(bool enabled)

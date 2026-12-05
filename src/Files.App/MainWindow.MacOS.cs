@@ -30,6 +30,9 @@ namespace Files.App
 		/// <summary>The NSVisualEffectView material used for Mica: the translucent title-bar material (Uno's default is near-opaque).</summary>
 		private const long MacMicaMaterial = 3;
 
+		/// <summary>macOS draws no client-side Wayland decorations.</summary>
+		internal bool IsWaylandWindow => false;
+
 		/// <inheritdoc cref="MainWindow.Linux.cs"/>
 		public bool UseClientSideDecorations => OperatingSystem.IsMacOS() &&
 			Ioc.Default.GetRequiredService<ILocalSettingsStore>().Get("UseClientSideDecorations", true);

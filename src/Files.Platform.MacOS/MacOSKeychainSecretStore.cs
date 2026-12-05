@@ -6,6 +6,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Threading.Tasks;
 using Files.Platform.Abstractions.Secrets;
 
 namespace Files.Platform.MacOS
@@ -29,7 +30,18 @@ namespace Files.Platform.MacOS
 		public bool IsPersistent { get; private set; }
 
 		/// <inheritdoc/>
-		public void Save(string resource, string account, string secret)
+		public Task SaveAsync(string resource, string account, string secret)
+			=> Task.Run(() => Save(resource, account, secret));
+
+		/// <inheritdoc/>
+		public Task<string?> GetAsync(string resource, string account)
+			=> Task.Run(() => Get(resource, account));
+
+		/// <inheritdoc/>
+		public Task<bool> DeleteAsync(string resource, string account)
+			=> Task.Run(() => Delete(resource, account));
+
+		private void Save(string resource, string account, string secret)
 		{
 			_memory[(resource, account)] = secret;
 			// -U updates an existing item instead of failing with EEXIST.
@@ -37,8 +49,7 @@ namespace Files.Platform.MacOS
 				IsPersistent = true;
 		}
 
-		/// <inheritdoc/>
-		public string? Get(string resource, string account)
+		private string? Get(string resource, string account)
 		{
 			if (Run(["find-generic-password", "-s", resource, "-a", account, "-w"], out var output) && output is not null)
 			{
@@ -49,8 +60,7 @@ namespace Files.Platform.MacOS
 			return _memory.TryGetValue((resource, account), out var value) ? value : null;
 		}
 
-		/// <inheritdoc/>
-		public bool Delete(string resource, string account)
+		private bool Delete(string resource, string account)
 		{
 			var existedInMemory = _memory.TryRemove((resource, account), out _);
 			var deletedFromKeychain = Run(["delete-generic-password", "-s", resource, "-a", account], out _);
