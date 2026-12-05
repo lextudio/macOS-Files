@@ -7,10 +7,27 @@ using System.Text;
 
 namespace Files.Platform.MacOS.Native
 {
+	/// <summary>The outcome of deleting a keychain item.</summary>
+	internal enum KeychainDeleteResult
+	{
+		/// <summary>The item was removed.</summary>
+		Deleted,
+
+		/// <summary>There was no such item.</summary>
+		NotFound,
+
+		/// <summary>The item could not be removed, for example because access was denied.</summary>
+		Failed,
+	}
+
 	/// <summary>
 	/// Generic-password items in a keychain through Security.framework (<c>SecItem*</c>). Secrets stay in
 	/// memory buffers and are never passed on a command line.
 	/// </summary>
+	/// <remarks>
+	/// The static initializer loads the frameworks and their exported constants, so the first call throws
+	/// <see cref="TypeInitializationException"/> when they are missing.
+	/// </remarks>
 	internal static unsafe partial class MacOSKeychain
 	{
 		private const string SecurityPath = "/System/Library/Frameworks/Security.framework/Security";
@@ -19,6 +36,7 @@ namespace Files.Platform.MacOS.Native
 
 		private const int ErrSecSuccess = 0;
 		private const int ErrSecDuplicateItem = -25299;
+		private const int ErrSecItemNotFound = -25300;
 
 		private static readonly nint Security = NativeLibrary.Load(SecurityPath);
 		private static readonly nint CoreFoundation = NativeLibrary.Load(CoreFoundationPath);
@@ -46,6 +64,9 @@ namespace Files.Platform.MacOS.Native
 		public static bool TrySet(string service, string account, ReadOnlySpan<byte> secret, nint keychain = 0)
 		{
 			var data = CreateData(secret);
+			if (data == 0)
+				return false;
+
 			var scope = new Scope();
 			try
 			{
@@ -94,13 +115,18 @@ namespace Files.Platform.MacOS.Native
 			}
 		}
 
-		/// <summary>Deletes the item. Returns whether one was removed.</summary>
-		public static bool TryDelete(string service, string account, nint keychain = 0)
+		/// <summary>Deletes the item.</summary>
+		public static KeychainDeleteResult TryDelete(string service, string account, nint keychain = 0)
 		{
 			var scope = new Scope();
 			try
 			{
-				return SecItemDelete(Query(scope, service, account, keychain)) == ErrSecSuccess;
+				return SecItemDelete(Query(scope, service, account, keychain)) switch
+				{
+					ErrSecSuccess => KeychainDeleteResult.Deleted,
+					ErrSecItemNotFound => KeychainDeleteResult.NotFound,
+					_ => KeychainDeleteResult.Failed,
+				};
 			}
 			finally
 			{

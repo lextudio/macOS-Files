@@ -14,22 +14,32 @@ namespace Files.Platform.MacOS
 	/// <see cref="ISecretStore"/> on the macOS login Keychain through Security.framework.
 	/// </summary>
 	/// <remarks>
-	/// The keychain may deny or prompt for access when the process is not a signed, trusted app; in that
-	/// case secrets fall back to an in-memory map for the lifetime of the process and
-	/// <see cref="IsPersistent"/> stays <see langword="false"/>.
+	/// The keychain may deny or prompt for access when the process is not a signed, trusted app, and
+	/// Security.framework may be missing; secrets then fall back to an in-memory map for the lifetime of the
+	/// process and <see cref="IsPersistent"/> stays <see langword="false"/>. As in <c>SecretServiceStore</c>,
+	/// the in-memory value always wins over the keychain copy, and a delete the keychain refused is
+	/// remembered so the old copy is not read back.
 	/// </remarks>
 	public sealed class MacOSKeychainSecretStore : ISecretStore
 	{
+		private readonly IKeychain _keychain;
 		private readonly ConcurrentDictionary<(string Resource, string Account), string> _memory = new();
-		private readonly nint _keychain;
+		private readonly ConcurrentDictionary<(string Resource, string Account), byte> _tombstones = new();
+		private readonly ConcurrentDictionary<(string Resource, string Account), object> _locks = new();
 
 		/// <summary>Creates a store on the default (login) keychain.</summary>
 		public MacOSKeychainSecretStore()
+			: this(new NativeKeychain(0))
 		{
 		}
 
 		/// <summary>Creates a store on a specific <c>SecKeychainRef</c>; used to test without touching the login keychain.</summary>
-		internal MacOSKeychainSecretStore(nint keychain) => _keychain = keychain;
+		internal MacOSKeychainSecretStore(nint keychain)
+			: this(new NativeKeychain(keychain))
+		{
+		}
+
+		internal MacOSKeychainSecretStore(IKeychain keychain) => _keychain = keychain;
 
 		/// <inheritdoc/>
 		public bool IsPersistent { get; private set; }
@@ -43,30 +53,51 @@ namespace Files.Platform.MacOS
 			=> Task.Run(() => Get(resource, account));
 
 		/// <inheritdoc/>
+		/// <returns><see langword="false"/> when nothing was deleted or when the keychain copy could not be removed (it is then hidden for this process).</returns>
 		public Task<bool> DeleteAsync(string resource, string account)
 			=> Task.Run(() => Delete(resource, account));
 
 		private void Save(string resource, string account, string secret)
 		{
-			_memory[(resource, account)] = secret;
+			var key = (resource, account);
+			lock (LockFor(key))
+			{
+				// Get prefers the in-memory value, so a failed update never lets the stale keychain secret win in this process.
+				_memory[key] = secret;
+				_tombstones.TryRemove(key, out _);
 
-			var bytes = Encoding.UTF8.GetBytes(secret);
-			try
-			{
-				if (MacOSKeychain.TrySet(resource, account, bytes, _keychain))
-					IsPersistent = true;
-			}
-			finally
-			{
-				Array.Clear(bytes);
+				var bytes = Encoding.UTF8.GetBytes(secret);
+				try
+				{
+					IsPersistent = _keychain.TrySet(resource, account, bytes);
+				}
+				finally
+				{
+					Array.Clear(bytes);
+				}
 			}
 		}
 
 		private string? Get(string resource, string account)
 		{
-			var bytes = MacOSKeychain.TryGet(resource, account, _keychain);
-			if (bytes is not null)
+			var key = (resource, account);
+			lock (LockFor(key))
 			{
+				if (_memory.TryGetValue(key, out var value))
+					return value;
+
+				if (_tombstones.ContainsKey(key))
+				{
+					// Retry the refused delete; until it succeeds the keychain copy stays hidden.
+					if (_keychain.TryDelete(resource, account) is not KeychainDeleteResult.Failed)
+						_tombstones.TryRemove(key, out _);
+					return null;
+				}
+
+				var bytes = _keychain.TryGet(resource, account);
+				if (bytes is null)
+					return null;
+
 				try
 				{
 					IsPersistent = true;
@@ -77,15 +108,97 @@ namespace Files.Platform.MacOS
 					Array.Clear(bytes);
 				}
 			}
-
-			return _memory.TryGetValue((resource, account), out var value) ? value : null;
 		}
 
 		private bool Delete(string resource, string account)
 		{
-			var existedInMemory = _memory.TryRemove((resource, account), out _);
-			var deletedFromKeychain = MacOSKeychain.TryDelete(resource, account, _keychain);
-			return deletedFromKeychain || existedInMemory;
+			var key = (resource, account);
+			lock (LockFor(key))
+			{
+				var removedMemory = _memory.TryRemove(key, out _);
+				var result = _keychain.TryDelete(resource, account);
+				if (result is KeychainDeleteResult.Failed)
+				{
+					_tombstones[key] = 0;
+					return false;
+				}
+
+				_tombstones.TryRemove(key, out _);
+				return removedMemory || result is KeychainDeleteResult.Deleted;
+			}
+		}
+
+		private object LockFor((string, string) key) => _locks.GetOrAdd(key, static _ => new object());
+
+		/// <summary>The keychain operations the store needs; replaced in tests.</summary>
+		internal interface IKeychain
+		{
+			bool TrySet(string service, string account, ReadOnlySpan<byte> secret);
+
+			byte[]? TryGet(string service, string account);
+
+			KeychainDeleteResult TryDelete(string service, string account);
+		}
+
+		/// <summary>
+		/// Security.framework, treated as an empty keychain that refuses writes when the framework or one of
+		/// its symbols cannot be loaded.
+		/// </summary>
+		private sealed class NativeKeychain(nint keychain) : IKeychain
+		{
+			private volatile bool _unavailable;
+
+			public bool TrySet(string service, string account, ReadOnlySpan<byte> secret)
+			{
+				if (_unavailable)
+					return false;
+
+				try
+				{
+					return MacOSKeychain.TrySet(service, account, secret, keychain);
+				}
+				catch (Exception ex) when (IsMissingFramework(ex))
+				{
+					_unavailable = true;
+					return false;
+				}
+			}
+
+			public byte[]? TryGet(string service, string account)
+			{
+				if (_unavailable)
+					return null;
+
+				try
+				{
+					return MacOSKeychain.TryGet(service, account, keychain);
+				}
+				catch (Exception ex) when (IsMissingFramework(ex))
+				{
+					_unavailable = true;
+					return null;
+				}
+			}
+
+			public KeychainDeleteResult TryDelete(string service, string account)
+			{
+				// Without the framework nothing can have been persisted, so there is nothing to hide.
+				if (_unavailable)
+					return KeychainDeleteResult.NotFound;
+
+				try
+				{
+					return MacOSKeychain.TryDelete(service, account, keychain);
+				}
+				catch (Exception ex) when (IsMissingFramework(ex))
+				{
+					_unavailable = true;
+					return KeychainDeleteResult.NotFound;
+				}
+			}
+
+			private static bool IsMissingFramework(Exception ex)
+				=> ex is TypeInitializationException or DllNotFoundException or EntryPointNotFoundException;
 		}
 	}
 }
