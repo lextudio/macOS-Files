@@ -15,6 +15,8 @@ namespace Files.App.Services.Desktop
 	/// </remarks>
 	internal sealed class DesktopQuickAccessService : IQuickAccessService
 	{
+		private const string MacOSApplicationsPath = "/Applications";
+
 		private readonly object _lock = new();
 		private readonly IAppDataPaths _paths = Ioc.Default.GetRequiredService<IAppDataPaths>();
 		private readonly IUserDirectories _userDirectories = Ioc.Default.GetRequiredService<IUserDirectories>();
@@ -58,6 +60,12 @@ namespace Files.App.Services.Desktop
 
 				// The trash is pinned by default like on other desktops
 				var foundFolders = defaults.Count > 1 || defaults.Count == 1 && defaults[0] != Constants.UserEnvironmentPaths.RecycleBinPath;
+
+				// Finder lists Applications first among its default favourites. It does not count as a found
+				// user folder, so a first run that could not see the user folders still retries next launch.
+				if (OperatingSystem.IsMacOS() && Directory.Exists(MacOSApplicationsPath) && !defaults.Contains(MacOSApplicationsPath))
+					defaults.Insert(0, MacOSApplicationsPath);
+
 				defaults.Add(Constants.UserEnvironmentPaths.RecycleBinPath);
 
 				// Persist only a real seed, so a first run that could not see the user folders retries next launch.
