@@ -11,7 +11,8 @@ namespace Files.Platform.MacOS
 	/// <summary>
 	/// Stores tags in the Finder tag attribute <c>com.apple.metadata:_kMDItemUserTags</c> (a binary
 	/// plist array of strings). Finder encodes a coloured tag as <c>"Name\n&lt;color&gt;"</c>; the colour
-	/// suffix is hidden on read and re-applied for the seven standard colours on write.
+	/// suffix is hidden on read. On write a tag that is already on the file keeps its colour, and a new
+	/// tag named after one of the seven standard colours gets that colour.
 	/// </summary>
 	public sealed class MacOSFileTagsStore : IFileTagsStore
 	{
@@ -62,7 +63,31 @@ namespace Files.Platform.MacOS
 			if (cleaned.Length == 0)
 				return MacOSXattr.Remove(path, AttributeName);
 
-			return MacOSXattr.Set(path, AttributeName, BinaryPlist.EncodeStrings(cleaned.Select(ToFinderTag).ToArray()));
+			var existing = MacOSXattr.Get(path, AttributeName) is { Length: > 0 } value
+				? BinaryPlist.DecodeStrings(value)
+				: [];
+
+			return MacOSXattr.Set(path, AttributeName, BinaryPlist.EncodeStrings(ToFinderTags(cleaned, existing)));
+		}
+
+		/// <summary>
+		/// Builds the Finder values for <paramref name="names"/>, keeping the colour suffix of each name
+		/// found in <paramref name="existing"/> (the raw values currently on the file).
+		/// </summary>
+		internal static string[] ToFinderTags(IReadOnlyList<string> names, IReadOnlyList<string> existing)
+		{
+			var suffixes = new Dictionary<string, string>(StringComparer.Ordinal);
+			foreach (var value in existing)
+			{
+				var index = value.IndexOf('\n');
+				var name = index >= 0 ? value[..index] : value;
+				if (name.Length > 0)
+					suffixes.TryAdd(name, index >= 0 ? value[index..] : string.Empty);
+			}
+
+			return names
+				.Select(name => suffixes.TryGetValue(name, out var suffix) ? name + suffix : ToFinderTag(name))
+				.ToArray();
 		}
 
 		private static string StripColor(string tag)

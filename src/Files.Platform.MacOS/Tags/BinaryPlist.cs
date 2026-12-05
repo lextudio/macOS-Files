@@ -65,6 +65,17 @@ namespace Files.Platform.MacOS
 			return stream.ToArray();
 		}
 
+		/// <summary>The most strings <see cref="DecodeStrings"/> returns; larger arrays are rejected.</summary>
+		public const int MaxStrings = 256;
+
+		/// <summary>The most characters <see cref="DecodeStrings"/> returns in total; larger values are rejected.</summary>
+		public const int MaxTotalChars = 64 * 1024;
+
+		/// <summary>
+		/// Decodes a top-level array of strings. The data comes from files the user may not have created,
+		/// so every count, offset and length is checked against the buffer and the limits above; anything
+		/// malformed or too large yields an empty list.
+		/// </summary>
 		public static IReadOnlyList<string> DecodeStrings(byte[] data)
 		{
 			if (data is null || data.Length < Header.Length + 32)
@@ -74,78 +85,99 @@ namespace Files.Platform.MacOS
 				if (data[i] != Header[i])
 					return [];
 
-			var trailer = data.Length - 32;
-			var offsetIntSize = data[trailer + 6];
-			var objectRefSize = data[trailer + 7];
-			var numObjects = (long)ReadBigEndian(data, trailer + 8, 8);
-			var topObject = (long)ReadBigEndian(data, trailer + 16, 8);
-			var offsetTableOffset = (long)ReadBigEndian(data, trailer + 24, 8);
-
-			if (offsetIntSize is < 1 or > 8 || objectRefSize is < 1 or > 8 || numObjects <= 0)
-				return [];
-			if (topObject < 0 || topObject >= numObjects || offsetTableOffset <= 0 || offsetTableOffset >= data.Length)
-				return [];
-
-			long OffsetOf(long index)
-			{
-				var pos = offsetTableOffset + index * offsetIntSize;
-				if (pos < 0 || pos + offsetIntSize > data.Length)
-					throw new InvalidDataException();
-				return (long)ReadBigEndian(data, (int)pos, offsetIntSize);
-			}
-
 			try
 			{
-				var top = (int)OffsetOf(topObject);
-				var (marker, count, afterCount) = ReadMarker(data, top);
+				var trailer = data.Length - 32;
+				int offsetIntSize = data[trailer + 6];
+				int objectRefSize = data[trailer + 7];
+				var numObjects = ReadBigEndian(data, trailer + 8, 8);
+				var topObject = ReadBigEndian(data, trailer + 16, 8);
+				var offsetTableOffset = ReadBigEndian(data, trailer + 24, 8);
+
+				Require(offsetIntSize is >= 1 and <= 8 && objectRefSize is >= 1 and <= 8);
+				Require(offsetTableOffset >= (ulong)Header.Length && offsetTableOffset < (ulong)trailer);
+				Require(numObjects >= 1 && numObjects <= ((ulong)trailer - offsetTableOffset) / (ulong)offsetIntSize);
+				Require(topObject < numObjects);
+
+				// Every offset points at an object between the header and the offset table.
+				int OffsetOf(ulong index)
+				{
+					Require(index < numObjects);
+					var offset = ReadBigEndian(data, (int)offsetTableOffset + (int)index * offsetIntSize, offsetIntSize);
+					Require(offset >= (ulong)Header.Length && offset < offsetTableOffset);
+					return (int)offset;
+				}
+
+				var (marker, count, refPos) = ReadMarker(data, OffsetOf(topObject));
 				if ((marker & 0xF0) != 0xA0)
 					return [];
 
-				var result = new List<string>(count);
-				var refPos = afterCount;
+				Require(count <= MaxStrings);
+				Require((long)count * objectRefSize <= data.Length - refPos);
+
+				var result = new List<string>();
+				var remainingChars = MaxTotalChars;
 				for (var i = 0; i < count; i++)
 				{
-					var reference = (long)ReadBigEndian(data, refPos, objectRefSize);
+					var reference = ReadBigEndian(data, refPos, objectRefSize);
 					refPos += objectRefSize;
-					result.Add(ReadString(data, (int)OffsetOf(reference)));
+
+					var value = ReadString(data, OffsetOf(reference), remainingChars);
+					remainingChars -= value.Length;
+					result.Add(value);
 				}
 
 				return result;
 			}
-			catch (Exception ex) when (ex is InvalidDataException or IndexOutOfRangeException or ArgumentOutOfRangeException)
+			catch (InvalidDataException)
 			{
 				return [];
 			}
 		}
 
+		private static void Require(bool condition)
+		{
+			if (!condition)
+				throw new InvalidDataException();
+		}
+
 		private static (int Marker, int Count, int AfterCount) ReadMarker(byte[] data, int offset)
 		{
+			Require(offset >= 0 && offset < data.Length);
 			var marker = data[offset];
 			var low = marker & 0x0F;
 			if (low != 0x0F)
 				return (marker, low, offset + 1);
 
-			var (value, after) = ReadIntObject(data, offset + 1);
-			return (marker, value, after);
+			// An extended count is an integer object of 1, 2, 4 or 8 bytes.
+			var intOffset = offset + 1;
+			Require(intOffset < data.Length);
+			var intMarker = data[intOffset];
+			Require((intMarker & 0xF0) == 0x10 && (intMarker & 0x0F) <= 3);
+			var byteCount = 1 << (intMarker & 0x0F);
+			Require(byteCount <= data.Length - intOffset - 1);
+
+			var value = ReadBigEndian(data, intOffset + 1, byteCount);
+			Require(value <= int.MaxValue);
+			return (marker, (int)value, intOffset + 1 + byteCount);
 		}
 
-		private static (int Value, int After) ReadIntObject(byte[] data, int offset)
+		private static string ReadString(byte[] data, int offset, int remainingChars)
 		{
-			var marker = data[offset];
-			var byteCount = 1 << (marker & 0x0F); // 0x10 -> 1, 0x11 -> 2, 0x12 -> 4, 0x13 -> 8
-			var value = (int)ReadBigEndian(data, offset + 1, byteCount);
-			return (value, offset + 1 + byteCount);
-		}
+			var (marker, length, after) = ReadMarker(data, offset);
+			Require(length <= remainingChars);
 
-		private static string ReadString(byte[] data, int offset)
-		{
-			var marker = data[offset];
-			var (_, length, after) = ReadMarker(data, offset);
-			if ((marker & 0xF0) == 0x50)
-				return Encoding.UTF8.GetString(data, after, length);
-			if ((marker & 0xF0) == 0x60)
-				return Encoding.BigEndianUnicode.GetString(data, after, length * 2);
-			return string.Empty;
+			switch (marker & 0xF0)
+			{
+				case 0x50: // ASCII
+					Require(length <= data.Length - after);
+					return Encoding.UTF8.GetString(data, after, length);
+				case 0x60: // UTF-16BE; length counts code units
+					Require(length <= (data.Length - after) / 2);
+					return Encoding.BigEndianUnicode.GetString(data, after, length * 2);
+				default:
+					return string.Empty;
+			}
 		}
 
 		private static void WriteStringObject(Stream stream, string value)
