@@ -8,9 +8,13 @@ using Files.Platform.Abstractions;
 namespace Files.Platform.MacOS
 {
 	/// <summary>
-	/// Resolves the well-known user folders via <see cref="Environment.SpecialFolder"/>,
-	/// falling back to the standard English names under the home directory.
+	/// Resolves the well-known user folders under the home directory.
 	/// </summary>
+	/// <remarks>
+	/// macOS always names these folders in English on disk (Finder only localizes the displayed name),
+	/// so they are combined from the home directory instead of <see cref="Environment.SpecialFolder"/>,
+	/// which ignores <c>HOME</c> and an explicit home directory for most of them.
+	/// </remarks>
 	public sealed class MacOSUserDirectories : IUserDirectories
 	{
 		/// <summary>
@@ -27,12 +31,12 @@ namespace Files.Platform.MacOS
 		public MacOSUserDirectories(string home)
 		{
 			Home = home;
-			Desktop = SpecialFolder(Environment.SpecialFolder.Desktop, home, "Desktop");
-			Documents = SpecialFolder(Environment.SpecialFolder.MyDocuments, home, "Documents");
+			Desktop = Path.Combine(home, "Desktop");
+			Documents = Path.Combine(home, "Documents");
 			Downloads = Path.Combine(home, "Downloads");
-			Music = SpecialFolder(Environment.SpecialFolder.MyMusic, home, "Music");
-			Pictures = SpecialFolder(Environment.SpecialFolder.MyPictures, home, "Pictures");
-			Videos = SpecialFolder(Environment.SpecialFolder.MyVideos, home, "Movies");
+			Music = Path.Combine(home, "Music");
+			Pictures = Path.Combine(home, "Pictures");
+			Videos = Path.Combine(home, "Movies");
 			Templates = Path.Combine(home, "Templates");
 			PublicShare = Path.Combine(home, "Public");
 		}
@@ -63,11 +67,5 @@ namespace Files.Platform.MacOS
 
 		/// <inheritdoc/>
 		public string PublicShare { get; }
-
-		private static string SpecialFolder(Environment.SpecialFolder folder, string home, string fallbackName)
-		{
-			var path = Environment.GetFolderPath(folder);
-			return string.IsNullOrEmpty(path) ? Path.Combine(home, fallbackName) : path;
-		}
 	}
 }
