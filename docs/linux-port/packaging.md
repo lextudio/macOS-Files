@@ -21,6 +21,8 @@ App id (used everywhere): `io.github.memergamer.LinuxFiles`. Binary/launcher: `f
 | `scripts/linux/gen-icons.sh` | Regenerates the icons. |
 | `flake.nix`, `scripts/linux/update-nix-flake.sh` | Nix flake (repackages the release tarball); the script bumps version and hashes. |
 | `.github/workflows/package-linux.yml` | Manual / `linux-v*` tag: publish, AppImage, Flatpak, AUR recipe; tags also create a GitHub release. |
+| `scripts/macos/publish.sh`, `packaging/macos/Info.plist` | macOS (experimental): `dotnet publish` the macOS head and assemble an unsigned `LinuxFiles.app` bundle. |
+| `.github/workflows/ci-macos.yml` | `main` pushes / PRs: builds the macOS head and runs the macOS test classes on GitHub's macOS runners. |
 
 ## Icons
 
@@ -189,11 +191,27 @@ The earlier plain package passed `nix flake check --no-build` and `nix build` wi
 
 ## Nightly builds
 
-`.github/workflows/nightly-linux.yml` builds the tarball and AppImage on every push to `main` and replaces the
-single rolling pre-release at https://github.com/MemerGamer/LinuxFiles/releases/tag/nightly (stable asset names
-`LinuxFiles-nightly-linux-x64.tar.gz` and `LinuxFiles-nightly-x86_64.AppImage`; the Flatpak is only built for
-`linux-v*` tags). Pull requests targeting `main` get the same files as workflow artifacts with a read-only token.
+`.github/workflows/nightly-linux.yml` (workflow "Nightly") builds the tarball, the AppImage and an experimental
+macOS bundle on every push to `main` and replaces the single rolling pre-release at
+https://github.com/MemerGamer/LinuxFiles/releases/tag/nightly (stable asset names
+`LinuxFiles-nightly-linux-x64.tar.gz`, `LinuxFiles-nightly-x86_64.AppImage` and
+`LinuxFiles-nightly-macos-arm64.zip`; the Flatpak is only built for `linux-v*` tags). A `SHA256SUMS` asset lists
+checksums for all three assets. Pull requests targeting `main` get the same files as workflow artifacts with a
+read-only token. Manual dispatches accept a `dry_run` input that replaces the throwaway `nightly-dryrun` release
+instead of the real one.
 Try it: `curl -LO https://github.com/MemerGamer/LinuxFiles/releases/download/nightly/LinuxFiles-nightly-x86_64.AppImage && chmod +x LinuxFiles-nightly-x86_64.AppImage && ./LinuxFiles-nightly-x86_64.AppImage`
+
+## macOS (experimental, unsigned)
+
+The nightly also carries an **unsigned, not notarized** arm64 `.app` bundle of the macOS head (Uno Skia, AppKit
+backend), built on GitHub's macOS runners into `LinuxFiles-nightly-macos-arm64.zip`. Unzip, then right-click the
+app → Open: Gatekeeper warns because the bundle has no Developer ID signature (the apphost only keeps the ad-hoc
+signature the arm64 linker adds automatically). macOS is not a supported target yet; treat these builds as
+experimental. `.github/workflows/ci-macos.yml` builds the same head on every `main` push and PR and runs only the
+macOS test classes (`MacOSSidebarIconsTests`, `MacOSUserDirectoriesTests`, `MacOSFileTagsStoreTests`,
+`MacOSKeychainSecretStoreTests`, `BinaryPlistTests`); the rest of `tests/Files.Platform.Tests` is Linux-only at
+runtime. On a Mac, `scripts/macos/publish.sh --zip` reproduces the bundle locally (same SDK as `global.json`);
+the `-r osx-arm64` RID decides the backend, so cross-publishing from a Linux host may also work but is untested.
 
 ## Becoming the default file manager (Phase 6, not done yet)
 

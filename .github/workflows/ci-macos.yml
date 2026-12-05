@@ -1,0 +1,79 @@
+# Copyright (c) Files Community
+# Licensed under the MIT License.
+
+# Abstract:
+#   This CI builds the macOS desktop head (Uno Skia, AppKit backend) on GitHub's macOS
+#   runners. It is executed on pushes to main and on pull requests targeting main. It is
+#   skipped if files not directly related to source code maintenance are updated. Only the
+#   macOS-specific test classes (and the platform-independent Finder-tag plist parser
+#   tests) run here; the rest of tests/Files.Platform.Tests is Linux-only at runtime
+#   (111 Linux tests fail on macOS, see PR #233).
+
+name: Files CI (macOS)
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'assets/**'
+      - 'builds/**'
+      - 'docs/**'
+      - '*.md'
+  pull_request:
+    branches:
+      - main
+    paths-ignore:
+      - 'assets/**'
+      - 'builds/**'
+      - 'docs/**'
+      - '*.md'
+
+run-name: ${{ github.event_name == 'pull_request' && 'Files macOS PR Validation' || 'Files macOS CI Validation' }}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+
+  build-macos:
+
+    runs-on: macos-latest
+
+    steps:
+
+    - name: Checkout the repository
+      uses: actions/checkout@v6
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v5
+      with:
+        global-json-file: global.json
+
+    - name: Cache NuGet packages
+      uses: actions/cache@v4
+      with:
+        path: ~/.nuget/packages
+        key: ${{ runner.os }}-nuget-${{ hashFiles('**/Directory.Packages.props', 'Directory.Build.props', 'global.json') }}
+        restore-keys: |
+          ${{ runner.os }}-nuget-
+
+    - name: Build Files.Platform.MacOS
+      run: dotnet build src/Files.Platform.MacOS/Files.Platform.MacOS.csproj -c Release -warnaserror
+
+    # Directory.Build.props already selects FilesDesktopOS=macOS on a macOS host; pass it
+    # explicitly so the job stays correct even if the runner OS changes underneath it.
+    - name: Build Files.App (Uno macOS desktop head)
+      run: dotnet build src/Files.App/Files.App.csproj -c Release -f net10.0-desktop -p:FilesDesktopOS=macOS
+
+    # Only the macOS classes plus the pure binary-plist (Finder tag) parser run here; the
+    # Linux-specific tests of the same project cannot pass on macOS.
+    - name: Build and test macOS platform tests
+      run: |
+        dotnet build tests/Files.Platform.Tests/Files.Platform.Tests.csproj -c Release -warnaserror
+        dotnet test --project tests/Files.Platform.Tests/Files.Platform.Tests.csproj -c Release --no-build \
+          -- --filter "FullyQualifiedName~MacOS|FullyQualifiedName~BinaryPlist"
