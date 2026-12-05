@@ -69,8 +69,8 @@ namespace Files.Platform.MacOS
 			}
 
 			using var image = SKImage.FromBitmap(tinted);
-			using var data = image.Encode(SKEncodedImageFormat.Png, 100);
-			return data.ToArray();
+			using var data = image?.Encode(SKEncodedImageFormat.Png, 100);
+			return data?.ToArray() ?? png;
 		}
 
 		private static SKColor ReadAccentColor()
@@ -86,14 +86,15 @@ namespace Files.Platform.MacOS
 				return null;
 
 			var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-			if (string.Equals(path.TrimEnd('/'), home, StringComparison.Ordinal))
+			var trimmed = path.TrimEnd('/');
+			if (string.Equals(trimmed, home, StringComparison.Ordinal))
 				return "SidebarHomeFolder.icns";
 
 			var iCloud = Path.Combine(home, "Library", "Mobile Documents", "com~apple~CloudDocs");
-			if (string.Equals(path, iCloud, StringComparison.Ordinal))
+			if (string.Equals(trimmed, iCloud, StringComparison.Ordinal))
 				return "SidebariCloud.icns";
 
-			var name = Path.GetFileName(path.TrimEnd('/'));
+			var name = Path.GetFileName(trimmed);
 			foreach (var (folder, file) in ByName)
 			{
 				if (string.Equals(name, folder, StringComparison.OrdinalIgnoreCase))

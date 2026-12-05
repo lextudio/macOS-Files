@@ -111,13 +111,13 @@ namespace Files.App.Controls
 		public static readonly DependencyProperty IconProperty =
 			DependencyProperty.Register(nameof(Icon), typeof(FrameworkElement), typeof(SidebarItem), new PropertyMetadata(null));
 
-		public int IconSize
+		public double IconSize
 		{
-			get { return (int)GetValue(IconSizeProperty); }
+			get { return (double)GetValue(IconSizeProperty); }
 			set { SetValue(IconSizeProperty, value); }
 		}
 		public static readonly DependencyProperty IconSizeProperty =
-			DependencyProperty.Register(nameof(IconSize), typeof(int), typeof(SidebarItem), new PropertyMetadata(16, OnPropertyChanged));
+			DependencyProperty.Register(nameof(IconSize), typeof(double), typeof(SidebarItem), new PropertyMetadata(16d));
 
 		public FrameworkElement? Decorator
 		{

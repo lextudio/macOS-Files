@@ -148,7 +148,8 @@ namespace Files.App.Data.Models
 				byte[]? result = null;
 #if DESKTOP_MACOS
 				// Use Finder's sidebar icons for the well-known folders (Desktop, Downloads, Applications, ...).
-				result = Files.Platform.MacOS.MacOSSidebarIcons.Render(path, Files.Platform.MacOS.MacOSSidebarAppearance.IconPixelSize);
+				// Off the caller's thread: the first call spawns `defaults` and every call tints with Skia.
+				result = await Task.Run(() => Files.Platform.MacOS.MacOSSidebarIcons.Render(path, Files.Platform.MacOS.MacOSSidebarAppearance.IconPixelSize));
 #endif
 				result ??= await FileThumbnailHelper.GetIconAsync(
 					path,

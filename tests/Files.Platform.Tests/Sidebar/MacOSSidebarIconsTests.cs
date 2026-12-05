@@ -33,6 +33,7 @@ namespace Files.Platform.Tests.Sidebar
 			Assert.AreEqual("SidebarHomeFolder.icns", MacOSSidebarIcons.IconFileFor(Home + "/"));
 			Assert.AreEqual("SidebarApplicationsFolder.icns", MacOSSidebarIcons.IconFileFor("/Applications"));
 			Assert.AreEqual("SidebariCloud.icns", MacOSSidebarIcons.IconFileFor(Path.Combine(Home, "Library", "Mobile Documents", "com~apple~CloudDocs")));
+			Assert.AreEqual("SidebariCloud.icns", MacOSSidebarIcons.IconFileFor(Path.Combine(Home, "Library", "Mobile Documents", "com~apple~CloudDocs") + "/"));
 		}
 
 		[TestMethod]
