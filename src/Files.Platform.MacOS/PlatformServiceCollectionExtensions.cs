@@ -28,6 +28,7 @@ namespace Files.Platform.MacOS
 			services.AddSingleton<Files.Platform.Abstractions.Appearance.IAppearanceSupport, MacOSAppearanceSupport>();
 			services.AddSingleton<IAppDataPaths, MacOSAppDataPaths>();
 			services.AddSingleton<IUserDirectories, MacOSUserDirectories>();
+			services.AddSingleton<Files.Platform.Abstractions.Tags.IFileTagsStore, MacOSFileTagsStore>();
 			services.AddSingleton<Files.Platform.Abstractions.Volumes.IVolumeService, MacOSVolumeService>();
 			services.AddSingleton<Files.Platform.Abstractions.Network.INetworkLocationService, MacOSNetworkLocationService>();
 			services.AddSingleton<Files.Platform.Abstractions.Trash.ITrashService>(_ => new MacOSTrashService());
