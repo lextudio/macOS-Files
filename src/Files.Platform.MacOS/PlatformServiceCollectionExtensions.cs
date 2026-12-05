@@ -33,6 +33,7 @@ namespace Files.Platform.MacOS
 			services.AddSingleton<Files.Platform.Abstractions.Network.INetworkLocationService, MacOSNetworkLocationService>();
 			services.AddSingleton<Files.Platform.Abstractions.Trash.ITrashService>(_ => new MacOSTrashService());
 			services.AddSingleton<Files.Platform.Abstractions.Launching.ILauncherService>(_ => new MacOSLauncherService());
+			services.AddSingleton<Files.Platform.Abstractions.Secrets.ISecretStore, MacOSKeychainSecretStore>();
 			services.AddSingleton<Files.Platform.Abstractions.Mime.IMimeTypeService, MacOSMimeTypeService>();
 			services.AddSingleton<Files.Platform.Abstractions.Mime.IApplicationRegistry, MacOSApplicationRegistry>();
 			services.AddSingleton<Files.Platform.Abstractions.Mime.IServiceMenuService, MacOSServiceMenuService>();
