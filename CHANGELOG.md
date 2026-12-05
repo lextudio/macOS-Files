@@ -4,6 +4,26 @@ LinuxFiles is an independent Linux-only fork of [Files](https://github.com/files
 
 ## Unreleased
 
+## 0.1.0-alpha10 - 2026-12-06
+
+Tenth public alpha, with dot-prefixed files hidden by default, hardier single-instance launches, and stability fixes brought over from upstream Files. Expect rough edges and keep backups. [Report issues](https://github.com/MemerGamer/LinuxFiles/issues).
+
+### Highlights
+
+- Dot-prefixed files are hidden by default. Turn on **Show hidden files** to list them; a saved preference is kept.
+- Single-instance launches recover restrictive or unusual session runtime directories, work through the `/var/run` alias and in long paths, keep startup inside a fixed time budget, and forward to the running window instead of failing.
+- Cherry-picked fixes from upstream Files prevent crashes when closing a navigating tab, when a Columns tab is loading, when switching the Omnibar to search after its tab closed, when pressing Enter with multiple files selected, and when renaming conflicting items during a copy or move.
+- The Library properties Locations list shows paths in the correct column, and the Status Center computes its progress ring from the operations that are actually running.
+- Lex (lextudio) advanced the macOS port: the app starts and runs on macOS, with Finder tags, a Keychain secret store and Finder sidebar icons. Linux is the supported platform for this release.
+
+### Known limitations
+
+- Native Wayland is preferred. Set `UNO_SKIA_HOST=x11` to use X11/XWayland. Touch-started drags are untested, and Wayland has no link drag action.
+- Audio and video previews depend on mpv. HTML previews depend on WebKitGTK 4.1 and a working sandbox. The Nix flake includes both preview backends and pins alpha9 until the alpha10 tarballs and checksums are published.
+- AT-SPI accessibility and Mica/Acrylic are unavailable. Plain Nix installs, AppImage and Flatpak keep root actions disabled.
+
+See the [full release notes](docs/linux-port/release-notes/0.1.0-alpha10.md).
+
 ## 0.1.0-alpha9 - 2026-12-03
 
 Ninth public alpha, with encrypted drive support, in-app release notes and improvements to file selection, drag and drop, and X11 text rendering. Expect rough edges and keep backups. [Report issues](https://github.com/MemerGamer/LinuxFiles/issues).
