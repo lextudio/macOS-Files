@@ -32,7 +32,7 @@
       <url type="details">https://github.com/MemerGamer/LinuxFiles/releases/tag/linux-v0.1.0-alpha10</url>
       <description>
         <p>Dot-prefixed files are hidden by default, single-instance launches recover from unusual session runtime directories, and stability fixes are brought over from upstream Files for tab navigation, Columns layout, the Omnibar and file operations.</p>
-        <p>Lex (lextudio) advanced the macOS port with a desktop head that starts and runs, Finder tags, and Keychain secrets; Linux remains the supported platform. The Nix flake pins alpha9 until the alpha10 tarballs and checksums are published.</p>
+        <p>Lex (lextudio) advanced the macOS port with a desktop head that starts and runs, Finder tags, and Keychain secrets; Linux remains the supported platform. The Nix flake pins alpha10.</p>
       </description>
     </release>
     <release version="0.1.0-alpha9" date="2026-12-03" type="development">
