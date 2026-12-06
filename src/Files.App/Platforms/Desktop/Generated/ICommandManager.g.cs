@@ -176,6 +176,7 @@ public interface ICommandManager : IEnumerable<IRichCommand>
 	IRichCommand SetDefaultTheme { get; }
 	IRichCommand SetLightTheme { get; }
 	IRichCommand ShareItem { get; }
+	IRichCommand ShowPackageContents { get; }
 	IRichCommand SortAscending { get; }
 	IRichCommand SortByDateCreated { get; }
 	IRichCommand SortByDateDeleted { get; }

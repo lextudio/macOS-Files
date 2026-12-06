@@ -4999,6 +4999,13 @@
   <data name="OpenArchiveAsFolderDescription" xml:space="preserve">
     <value>Browse the contents of the selected archive like a folder</value>
   </data>
+  <data name="ShowPackageContents" xml:space="preserve">
+    <value>Show Package Contents</value>
+    <comment>Context menu entry on macOS that browses an application bundle instead of launching it.</comment>
+  </data>
+  <data name="ShowPackageContentsDescription" xml:space="preserve">
+    <value>Browse the contents of the selected application bundle</value>
+  </data>
   <data name="DesktopFileSystemRoot" xml:space="preserve">
     <value>File System</value>
   </data>

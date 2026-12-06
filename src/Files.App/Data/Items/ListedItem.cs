@@ -231,7 +231,7 @@ namespace Files.App.Utils
 
 				// macOS application bundles are folders but Finder hides the ".app" and shows the app icon.
 				var isAppBundle = OperatingSystem.IsMacOS() && PrimaryItemAttribute == StorageItemTypes.Folder &&
-					(itemNameRaw?.EndsWith(".app", StringComparison.OrdinalIgnoreCase) ?? false);
+					FileExtensionHelpers.IsAppBundleName(itemNameRaw);
 				if (PrimaryItemAttribute == StorageItemTypes.File || isAppBundle)
 				{
 					var nameWithoutExtension = Path.GetFileNameWithoutExtension(itemNameRaw);
