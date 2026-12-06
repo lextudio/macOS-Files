@@ -192,12 +192,13 @@ namespace Files.App.Views.Layouts
 
 		internal void ClearOpenedFolderSelectionIndicator() => SetOpenedFolder(null);
 
-		// Opens a folder as the next column. A macOS application bundle never becomes a column: like Finder, an
-		// explicit open (double-click, Enter) launches it, and selecting it does nothing more.
+		// Opens a folder as the next column. A macOS application bundle never becomes a column: like a file,
+		// selecting it closes the open sub-columns, and an explicit open (double-click, Enter) launches it.
 		private void OpenFolderInColumn(ListedItem item, bool launchAppBundle)
 		{
 			if (NavigationHelpers.IsMacOSAppBundle(item))
 			{
+				CloseFolder();
 				if (launchAppBundle && item.ItemPath is { } path)
 					_ = NavigationHelpers.LaunchAppBundleAsync(path);
 				return;
@@ -613,6 +614,11 @@ namespace Files.App.Views.Layouts
 						if (!UserSettingsService.FoldersSettingsService.OpenFilesWithSingleClick.ShouldOpenWithSingleClick(e.PointerDeviceType))
 							await Commands.OpenItem.ExecuteAsync();
 						break;
+					case StorageItemTypes.Folder when NavigationHelpers.IsMacOSAppBundle(item):
+						// A bundle opens like a file, whatever the folder setting says.
+						if (!UserSettingsService.FoldersSettingsService.OpenFilesWithSingleClick.ShouldOpenWithSingleClick(e.PointerDeviceType))
+							OpenFolderInColumn(item, launchAppBundle: true);
+						break;
 					case StorageItemTypes.Folder:
 						if (!UserSettingsService.FoldersSettingsService.OpenFoldersInColumnsViewWithSingleClick.ShouldOpenWithSingleClick(e.PointerDeviceType))
 							OpenFolderInColumn(item!, launchAppBundle: true);
@@ -670,12 +676,19 @@ namespace Files.App.Views.Layouts
 
 			var isItemFile = item?.PrimaryItemAttribute is StorageItemTypes.File;
 			var isItemFolder = item?.PrimaryItemAttribute is StorageItemTypes.Folder;
+			var isAppBundle = item is not null && NavigationHelpers.IsMacOSAppBundle(item);
 
 			// Check if the setting to open items with a single click is turned on
 			if (UserSettingsService.FoldersSettingsService.OpenFilesWithSingleClick.ShouldOpenWithSingleClick(e.PointerDeviceType) && isItemFile)
 			{
 				ResetRenameDoubleClick();
 				await Commands.OpenItem.ExecuteAsync();
+			}
+			else if (isAppBundle && UserSettingsService.FoldersSettingsService.OpenFilesWithSingleClick.ShouldOpenWithSingleClick(e.PointerDeviceType))
+			{
+				// A bundle opens like a file, whatever the folder setting says.
+				ResetRenameDoubleClick();
+				OpenFolderInColumn(item!, launchAppBundle: true);
 			}
 			else if (isItemFolder
 				&& openedFolderPresenter != FileList.ContainerFromItem(item)

@@ -51,7 +51,8 @@ namespace Files.App.Actions
 
 		private void Context_PropertyChanged(object? sender, PropertyChangedEventArgs e)
 		{
-			if (e.PropertyName is nameof(IContentPageContext.HasSelection))
+			// IsExecutable also depends on which item is selected and on the layout.
+			if (e.PropertyName is nameof(IContentPageContext.HasSelection) or nameof(IContentPageContext.SelectedItem) or nameof(IContentPageContext.ShellPage))
 				OnPropertyChanged(nameof(IsExecutable));
 		}
 	}
