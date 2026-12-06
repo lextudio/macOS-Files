@@ -58,7 +58,7 @@ namespace Files.App.Services.Desktop
 
 				defaults.AddRange(ReadGtkBookmarks().Where(p => !defaults.Contains(p)));
 
-				// The trash is pinned by default like on other desktops
+				// The trash is pinned by default like on other desktops; on macOS it lives in Locations, with iCloud Drive
 				var foundFolders = defaults.Count > 1 || defaults.Count == 1 && defaults[0] != Constants.UserEnvironmentPaths.RecycleBinPath;
 
 				// Finder lists Applications first among its default favourites. It does not count as a found
@@ -66,7 +66,8 @@ namespace Files.App.Services.Desktop
 				if (OperatingSystem.IsMacOS() && Directory.Exists(MacOSApplicationsPath) && !defaults.Contains(MacOSApplicationsPath))
 					defaults.Insert(0, MacOSApplicationsPath);
 
-				defaults.Add(Constants.UserEnvironmentPaths.RecycleBinPath);
+				if (!OperatingSystem.IsMacOS())
+					defaults.Add(Constants.UserEnvironmentPaths.RecycleBinPath);
 
 				// Persist only a real seed, so a first run that could not see the user folders retries next launch.
 				if (foundFolders)
@@ -150,7 +151,8 @@ namespace Files.App.Services.Desktop
 			{
 				IsFolder = true,
 				FilePath = path,
-				FileName = path == Constants.UserEnvironmentPaths.RecycleBinPath ? Strings.RecycleBin.GetLocalizedResource() : Path.GetFileName(path.TrimEnd('/')),
+				FileName = Constants.UserEnvironmentPaths.GetSpecialDisplayName(path)
+					?? (path == Constants.UserEnvironmentPaths.RecycleBinPath ? Strings.RecycleBin.GetLocalizedResource() : Path.GetFileName(path.TrimEnd('/'))),
 				Properties = new() { ["System.Home.IsPinned"] = true }
 			}).ToList();
 

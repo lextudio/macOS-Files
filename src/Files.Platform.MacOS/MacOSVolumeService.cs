@@ -128,10 +128,7 @@ namespace Files.Platform.MacOS
 				if (string.IsNullOrEmpty(mount))
 					continue;
 
-				// The APFS system volume group mounts several read-only system volumes; only the
-				// data/root volumes and anything under /Volumes are interesting to the user.
-				if (mount.StartsWith("/System/", StringComparison.Ordinal) ||
-					mount.StartsWith("/private/", StringComparison.Ordinal))
+				if (!IsUserVisibleMount(mount))
 					continue;
 
 				var isReady = false;
@@ -145,7 +142,7 @@ namespace Files.Platform.MacOS
 				{
 					try
 					{
-						label = string.IsNullOrEmpty(drive.VolumeLabel) ? null : drive.VolumeLabel;
+						label = VolumeNameFromLabel(drive.VolumeLabel);
 						fileSystem = string.IsNullOrEmpty(drive.DriveFormat) ? null : drive.DriveFormat;
 						size = (ulong)Math.Max(0, drive.TotalSize);
 					}
@@ -198,5 +195,24 @@ namespace Files.Platform.MacOS
 				throw new VolumeOperationException(error, message);
 			}
 		}
+
+		/// <summary>
+		/// Whether a mount point is a volume Finder shows: the boot volume and user volumes under /Volumes, not devfs,
+		/// the read-only APFS system volumes, Time Machine snapshots or other hidden internal mounts.
+		/// </summary>
+		internal static bool IsUserVisibleMount(string mount)
+		{
+			if (mount != "/" && !mount.StartsWith("/Volumes/", StringComparison.Ordinal))
+				return false;
+
+			return !mount.Contains("/.timemachine", StringComparison.Ordinal) &&
+				!mount.Contains("com.apple.TimeMachine", StringComparison.Ordinal) &&
+				!mount.Contains("Backups.backupdb", StringComparison.Ordinal) &&
+				!Path.GetFileName(mount.TrimEnd('/')).StartsWith('.');
+		}
+
+		/// <summary>On macOS .NET returns the mount path from <c>VolumeLabel</c>, which is not a volume name.</summary>
+		internal static string? VolumeNameFromLabel(string? volumeLabel)
+			=> !string.IsNullOrEmpty(volumeLabel) && !volumeLabel.StartsWith('/') ? volumeLabel : null;
 	}
 }

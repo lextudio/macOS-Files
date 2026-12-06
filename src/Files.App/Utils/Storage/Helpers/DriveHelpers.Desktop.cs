@@ -568,6 +568,23 @@ namespace Files.App.Utils.Storage
 		/// </summary>
 		public static async Task<byte[]?> GetDriveIconAsync(Data.Items.DriveType? type, uint size)
 		{
+#if DESKTOP_MACOS
+			// Finder's sidebar icons from the CoreTypes bundle (the ~/.Trash path only yields a generic
+			// document icon through NSWorkspace iconForFile:).
+			const string coreTypes = "/System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/";
+			var coreTypesIcon = type switch
+			{
+				null => "TrashIcon.icns",
+				Data.Items.DriveType.Removable => "SidebarRemovableDisk.icns",
+				Data.Items.DriveType.CDRom => "SidebarOpticalDisk.icns",
+				Data.Items.DriveType.Network => "SidebarNetwork.icns",
+				_ => "SidebarInternalDisk.icns",
+			};
+			var coreTypesImage = Files.Platform.MacOS.MacOSFileIcon.ExtractImageFile(coreTypes + coreTypesIcon, (int)size);
+			if (coreTypesImage is not null)
+				return coreTypesImage;
+#endif
+
 			string[] names = type switch
 			{
 				null => ["user-trash", "edittrash"],
