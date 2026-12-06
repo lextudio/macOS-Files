@@ -51,8 +51,12 @@ namespace Files.App.UserControls
 
 		// Methods
 
+		/// <summary>
+		/// Uno does not draw ProgressRing on the Skia desktop backends (it shows a broken red fragment), so
+		/// those platforms report progress through the badge only.
+		/// </summary>
 		private Visibility GetProgressRingVisibility(bool showProgressRing)
-			=> !OperatingSystem.IsLinux() && showProgressRing ? Visibility.Visible : Visibility.Collapsed;
+			=> !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS() && showProgressRing ? Visibility.Visible : Visibility.Collapsed;
 
 		private void SidebarPaneToggleButton_Click(object sender, RoutedEventArgs e)
 		{
