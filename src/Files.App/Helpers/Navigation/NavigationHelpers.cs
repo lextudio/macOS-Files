@@ -512,6 +512,14 @@ namespace Files.App.Helpers
 					: FilesystemItemType.File;
 
 				var itemPath = item.GetRequiredPath();
+
+				// Like Finder, opening an application bundle launches it; Show Package Contents browses it.
+				if (!openViaApplicationPicker && IsMacOSAppBundle(item))
+				{
+					await LaunchAppBundleAsync(itemPath);
+					continue;
+				}
+
 				await OpenPath(itemPath, associatedInstance, type, false, openViaApplicationPicker, forceOpenInNewTab: forceOpenInNewTab);
 
 				if (type == FilesystemItemType.Directory
@@ -520,6 +528,14 @@ namespace Files.App.Helpers
 					forceOpenInNewTab = true;
 			}
 		}
+
+		/// <summary>Whether <paramref name="item"/> is a macOS application bundle, which opens rather than navigates.</summary>
+		public static bool IsMacOSAppBundle(ListedItem? item)
+			=> OperatingSystem.IsMacOS() &&
+				item is { PrimaryItemAttribute: StorageItemTypes.Folder, IsShortcut: false } &&
+				(FileExtensionHelpers.IsAppBundleName(item.ItemPath) ||
+				// A symlink to a bundle opens the bundle too, whatever the link is called.
+				(!item.IsBrokenSymLink && FileExtensionHelpers.IsAppBundleName(item.SymLinkTarget)));
 
 		public static async Task OpenItemsWithExecutableAsync(IShellPage associatedInstance, IEnumerable<IStorageItemWithPath> items, string executablePath)
 		{

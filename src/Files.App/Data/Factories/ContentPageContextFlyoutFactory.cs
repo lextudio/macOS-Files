@@ -388,6 +388,7 @@ namespace Files.App.Data.Factories
 				}.Build(),
 				new ContextMenuFlyoutItemViewModelBuilder(state.Commands[Commands.OpenItem]).Build(),
 				new ContextMenuFlyoutItemViewModelBuilder(state.Commands[Commands.OpenArchiveAsFolder]).Build(),
+				new ContextMenuFlyoutItemViewModelBuilder(state.Commands[Commands.ShowPackageContents]).Build(),
 				new ContextMenuFlyoutItemViewModelBuilder(state.Commands[Commands.OpenItemWithApplicationPicker])
 				{
 					Tag = "OpenWith",
@@ -829,6 +830,7 @@ namespace Files.App.Data.Factories
 					Commands.RestoreRecycleBin,
 					Commands.OpenItem,
 					Commands.OpenArchiveAsFolder,
+					Commands.ShowPackageContents,
 					Commands.OpenItemWithApplicationPicker,
 					Commands.OpenFileLocation,
 					Commands.OpenInNewTab,

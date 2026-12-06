@@ -54,6 +54,19 @@ namespace Files.Shared.Helpers
 		}
 
 		/// <summary>
+		/// Check if a folder name is a macOS application bundle (".app"), which Finder opens rather than enters.
+		/// </summary>
+		/// <param name="path">The folder name or path to check.</param>
+		/// <returns><c>true</c> if the name ends with ".app"; otherwise, <c>false</c>.</returns>
+		public static bool IsAppBundleName(string? path)
+		{
+			path = path?.TrimEnd('/');
+			return path is not null && path.Length > ".app".Length &&
+				path.EndsWith(".app", StringComparison.OrdinalIgnoreCase) &&
+				path[^(".app".Length + 1)] != '/';
+		}
+
+		/// <summary>
 		/// Check if the file extension is an image file.
 		/// </summary>
 		/// <param name="fileExtensionToCheck">The file extension to check.</param>

@@ -81,10 +81,10 @@ namespace Files.Platform.MacOS
 			return application.Name;
 		}
 
-		private static Task<bool> RunOpenAsync(IReadOnlyList<string> args, CancellationToken cancellationToken)
+		private static async Task<bool> RunOpenAsync(IReadOnlyList<string> args, CancellationToken cancellationToken)
 		{
 			if (args.Count == 0)
-				return Task.FromResult(true);
+				return true;
 
 			var startInfo = new ProcessStartInfo(OpenPath) { UseShellExecute = false };
 			foreach (var arg in args)
@@ -93,13 +93,31 @@ namespace Files.Platform.MacOS
 			try
 			{
 				using var process = Process.Start(startInfo);
-				return Task.FromResult(process is not null);
+				if (process is null)
+					return false;
+
+				// open(1) exits as soon as Launch Services has taken the request, non-zero when the item cannot be
+				// opened (a broken bundle, no application for the type). If it is still running, assume it worked.
+				using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+				timeout.CancelAfter(OpenExitTimeout);
+				try
+				{
+					await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+				}
+				catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+				{
+					return true;
+				}
+
+				return process.ExitCode == 0;
 			}
-			catch (Exception ex) when (ex is IOException or Win32Exception or UnauthorizedAccessException)
+			catch (Exception ex) when (ex is IOException or Win32Exception or UnauthorizedAccessException or InvalidOperationException)
 			{
-				return Task.FromResult(false);
+				return false;
 			}
 		}
+
+		private static readonly TimeSpan OpenExitTimeout = TimeSpan.FromSeconds(10);
 
 		private static Task<bool> StartDetachedAsync(IReadOnlyList<string> argv, string? workingDirectory)
 		{
