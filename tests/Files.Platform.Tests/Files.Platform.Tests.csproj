@@ -25,6 +25,8 @@
         <PackageReference Include="MSTest.TestAdapter" />
         <PackageReference Include="MSTest.TestFramework" />
         <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
+        <PackageReference Include="SMBLibrary" />
+        <PackageReference Include="SMBLibrary.Adapters" />
     </ItemGroup>
 
     <ItemGroup>
