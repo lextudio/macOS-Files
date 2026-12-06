@@ -157,12 +157,35 @@
 		</Grid>
 
 		<!--  Shell Frame  -->
-		<Frame
-			x:Name="ItemDisplayFrame"
-			Grid.Row="2"
-			x:FieldModifier="public"
-			Navigated="ItemDisplayFrame_Navigated"
-			TabIndex="1" />
+		<Grid Grid.Row="2">
+			<Grid.RowDefinitions>
+				<RowDefinition Height="Auto" />
+				<RowDefinition Height="*" />
+			</Grid.RowDefinitions>
+			<Frame
+				x:Name="ItemDisplayFrame"
+				Grid.Row="1"
+				x:FieldModifier="public"
+				Navigated="ItemDisplayFrame_Navigated"
+				TabIndex="1" />
+			<InfoBar
+				x:Name="RecycleBinAccessInfoBar"
+				Grid.Row="0"
+				Margin="12"
+				IsClosable="False"
+				IsOpen="False"
+				Severity="Warning"
+				Visibility="Collapsed"
+				Title="{helpers:ResourceString Key=RecycleBinAccessTitle}"
+				Message="{helpers:ResourceString Key=RecycleBinAccessMessage}">
+				<InfoBar.ActionButton>
+					<Button
+						x:Name="RecycleBinAccessSettingsButton"
+						Click="RecycleBinAccessSettingsButton_Click"
+						Content="{helpers:ResourceString Key=RecycleBinAccessOpenSettings}" />
+				</InfoBar.ActionButton>
+			</InfoBar>
+		</Grid>
 
 		<!--  Status Bar  -->
 		<uc:StatusBar

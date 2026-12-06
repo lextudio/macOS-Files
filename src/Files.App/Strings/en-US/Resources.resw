@@ -5154,4 +5154,13 @@
     <value>{0} / {1}</value>
     <comment>Playback elapsed time ({0}) and total duration ({1}).</comment>
   </data>
+  <data name="RecycleBinAccessTitle" xml:space="preserve">
+    <value>Full Disk Access is off</value>
+  </data>
+  <data name="RecycleBinAccessMessage" xml:space="preserve">
+    <value>macOS only lets apps with Full Disk Access see items in the Trash that were deleted outside Files. Items you deleted with Files are shown below; grant access to also list and manage everything else.</value>
+  </data>
+  <data name="RecycleBinAccessOpenSettings" xml:space="preserve">
+    <value>Open System Settings</value>
+  </data>
 </root>
