@@ -71,8 +71,8 @@ namespace Files.Platform.MacOS
 		}
 
 		/// <summary>
-		/// Builds the Finder values for <paramref name="names"/>, keeping the colour suffix of each name
-		/// found in <paramref name="existing"/> (the raw values currently on the file).
+		/// Builds the Finder values for <paramref name="names"/>: a colour chosen in the app wins, otherwise the
+		/// colour suffix of each name found in <paramref name="existing"/> (the raw values currently on the file) is kept.
 		/// </summary>
 		internal static string[] ToFinderTags(IReadOnlyList<string> names, IReadOnlyList<string> existing)
 		{
@@ -86,7 +86,9 @@ namespace Files.Platform.MacOS
 			}
 
 			return names
-				.Select(name => suffixes.TryGetValue(name, out var suffix) ? name + suffix : ToFinderTag(name))
+				.Select(name => MacOSFinderTags.ChosenColorCode(name) is { } chosen
+					? $"{name}\n{chosen}"
+					: suffixes.TryGetValue(name, out var suffix) ? name + suffix : ToFinderTag(name))
 				.ToArray();
 		}
 
@@ -96,7 +98,10 @@ namespace Files.Platform.MacOS
 			return index >= 0 ? tag[..index] : tag;
 		}
 
+		// A colour chosen in the app or a standard colour name in any language ("Red", "红色"), else the English names.
 		private static string ToFinderTag(string name)
-			=> Colors.TryGetValue(name, out var code) ? $"{name}\n{code}" : name;
+			=> (MacOSFinderTags.ColorCodeForNewTag(name) ?? (Colors.TryGetValue(name, out var code) ? code : null)) is { } color
+				? $"{name}\n{color}"
+				: name;
 	}
 }

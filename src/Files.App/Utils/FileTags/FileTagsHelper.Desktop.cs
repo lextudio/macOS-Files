@@ -93,6 +93,13 @@ namespace Files.App.Utils.FileTags
 		}
 
 		public static Task<bool> UntagAllFilesAsync(string uid)
+			=> ReplaceTagOnAllFilesAsync(uid, null);
+
+		/// <summary>
+		/// Replaces tag <paramref name="uid"/> with <paramref name="newUid"/> (or removes it when null) on every file in
+		/// the database, rewriting the files' tags. Replacing a tag with itself rewrites it, for example with a new colour.
+		/// </summary>
+		public static Task<bool> ReplaceTagOnAllFilesAsync(string uid, string? newUid)
 		{
 			var store = Ioc.Default.GetService<IFileTagsStore>();
 			var settings = Ioc.Default.GetRequiredService<IFileTagsSettingsService>();
@@ -103,12 +110,29 @@ namespace Files.App.Utils.FileTags
 				foreach (var item in GetDbInstance().GetAll())
 				{
 					if (!item.Tags.Contains(uid)) continue;
-					var tags = item.Tags.Where(tag => tag != uid).ToArray();
-					var names = tags.Where(namesById.ContainsKey).Select(tag => namesById[tag]).ToArray();
+					var tags = item.Tags
+						.Select(tag => tag == uid ? newUid : tag)
+						.Where(tag => tag is not null)
+						.Select(tag => tag!)
+						.Distinct(StringComparer.Ordinal)
+						.ToArray();
+					var names = tags.Select(tag => NameOf(tag)).Where(name => name is not null).Select(name => name!).ToArray();
 					succeeded &= WriteTags(item.FilePath, tags, names, store);
 				}
 				return succeeded;
 			}, false);
+
+			string? NameOf(string tag)
+			{
+				if (namesById.TryGetValue(tag, out var name))
+					return name;
+#if DESKTOP_MACOS
+				// Finder tags that are not favourites are not listed, but still have a name.
+				return settings.GetTagById(tag)?.Name;
+#else
+				return null;
+#endif
+			}
 		}
 
 		public static async Task DrainPendingWritesAsync()

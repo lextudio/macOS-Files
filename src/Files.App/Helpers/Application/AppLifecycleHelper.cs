@@ -328,7 +328,11 @@ namespace Files.App.Helpers
 					.AddSingleton<ILayoutSettingsService, LayoutSettingsService>(sp => new LayoutSettingsService(((UserSettingsService)sp.GetRequiredService<IUserSettingsService>()).GetSharingContext()))
 					.AddSingleton<IAppSettingsService, AppSettingsService>(sp => new AppSettingsService(((UserSettingsService)sp.GetRequiredService<IUserSettingsService>()).GetSharingContext()))
 					.AddSingleton<IActionsSettingsService, ActionsSettingsService>(sp => new ActionsSettingsService(((UserSettingsService)sp.GetRequiredService<IUserSettingsService>()).GetSharingContext()))
+#if DESKTOP_MACOS
+					.AddSingleton<IFileTagsSettingsService, MacOSFileTagsSettingsService>()
+#else
 					.AddSingleton<IFileTagsSettingsService, FileTagsSettingsService>()
+#endif
 					// Contexts
 					.AddSingleton<IMultiPanesContext, MultiPanesContext>()
 					.AddSingleton<IContentPageContext, ContentPageContext>()
