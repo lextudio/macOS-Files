@@ -29,6 +29,15 @@ namespace Files.Platform.Tests.Volumes
 			=> Assert.IsFalse(MacOSVolumeService.IsUserVisibleMount(mount));
 
 		[TestMethod]
+		public void EjectUnmountsNetworkSharesAndEjectsDisks()
+		{
+			Assert.AreEqual("unmount", MacOSVolumeService.EjectVerb(System.IO.DriveType.Network), "A share has no disk: diskutil eject fails on it.");
+			Assert.AreEqual("eject", MacOSVolumeService.EjectVerb(System.IO.DriveType.Removable));
+			Assert.AreEqual("eject", MacOSVolumeService.EjectVerb(System.IO.DriveType.Fixed));
+			Assert.AreEqual("eject", MacOSVolumeService.EjectVerb(System.IO.DriveType.Unknown));
+		}
+
+		[TestMethod]
 		public void VolumeNameIgnoresAMountPathReturnedAsLabel()
 		{
 			Assert.AreEqual("USB Stick", MacOSVolumeService.VolumeNameFromLabel("USB Stick"));

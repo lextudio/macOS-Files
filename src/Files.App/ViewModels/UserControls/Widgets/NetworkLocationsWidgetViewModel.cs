@@ -77,6 +77,8 @@ namespace Files.App.ViewModels.UserControls.Widgets
 
 		public async Task NavigateToPath(string path)
 		{
+			if (await NavigationHelpers.TryOpenNetworkServerAsync(path))
+				return;
 			if (await DriveHelpers.CheckEmptyDrive(path))
 				return;
 

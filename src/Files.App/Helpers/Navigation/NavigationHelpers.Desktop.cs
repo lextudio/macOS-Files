@@ -29,6 +29,25 @@ namespace Files.App.Helpers
 				await DialogDisplayHelper.ShowDialogAsync(Strings.DesktopOpenFailedTitle.GetLocalizedResource(), Strings.DesktopOpenFailedText.GetLocalizedFormatResource(DisplaySanitizer.Field(path)));
 		}
 
+		/// <summary>
+		/// Opens a network server URL (a macOS <c>smb://</c> server from the Network section) with the system, which
+		/// asks for credentials and mounts the chosen share. Returns false for any other path.
+		/// </summary>
+		public static async Task<bool> TryOpenNetworkServerAsync(string? path)
+		{
+			if (!OperatingSystem.IsMacOS() ||
+				!Uri.TryCreate(path, UriKind.Absolute, out var uri) ||
+				!string.Equals(uri.Scheme, "smb", StringComparison.OrdinalIgnoreCase))
+			{
+				return false;
+			}
+
+			if (!await DesktopLauncher.LaunchUriAsync(uri))
+				await DialogDisplayHelper.ShowDialogAsync(Strings.DesktopOpenFailedTitle.GetLocalizedResource(), Strings.DesktopOpenFailedText.GetLocalizedFormatResource(DisplaySanitizer.Field(path!)));
+
+			return true;
+		}
+
 		// A double click can raise the open command twice; a second navigation to the archive would need two Back presses
 		private static readonly InFlightOpenGate archiveOpenGate = new();
 

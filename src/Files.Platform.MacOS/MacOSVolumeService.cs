@@ -106,11 +106,29 @@ namespace Files.Platform.MacOS
 
 		/// <inheritdoc/>
 		public async Task EjectAsync(string volumeId, CancellationToken cancellationToken = default)
-			=> await RunDiskUtilAsync("eject", volumeId).ConfigureAwait(false);
+			=> await RunDiskUtilAsync(EjectVerb(GetDriveType(volumeId)), volumeId).ConfigureAwait(false);
 
 		/// <inheritdoc/>
 		public async Task PowerOffAsync(string volumeId, CancellationToken cancellationToken = default)
-			=> await RunDiskUtilAsync("eject", volumeId).ConfigureAwait(false);
+			=> await RunDiskUtilAsync(EjectVerb(GetDriveType(volumeId)), volumeId).ConfigureAwait(false);
+
+		/// <summary>
+		/// The <c>diskutil</c> verb that ejects a volume. A network share (SMB, AFP, NFS, WebDAV) has no disk to eject,
+		/// and <c>diskutil eject</c> fails with "Failed to find disk"; unmounting is what Finder's eject does for it.
+		/// </summary>
+		internal static string EjectVerb(DriveType driveType) => driveType == DriveType.Network ? "unmount" : "eject";
+
+		private static DriveType GetDriveType(string mountPoint)
+		{
+			try
+			{
+				return new DriveInfo(mountPoint).DriveType;
+			}
+			catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+			{
+				return DriveType.Unknown;
+			}
+		}
 
 		/// <inheritdoc/>
 		public void Dispose()
