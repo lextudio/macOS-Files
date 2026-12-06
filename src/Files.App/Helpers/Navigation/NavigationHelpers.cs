@@ -533,7 +533,9 @@ namespace Files.App.Helpers
 		public static bool IsMacOSAppBundle(ListedItem? item)
 			=> OperatingSystem.IsMacOS() &&
 				item is { PrimaryItemAttribute: StorageItemTypes.Folder, IsShortcut: false } &&
-				FileExtensionHelpers.IsAppBundleName(item.ItemPath);
+				(FileExtensionHelpers.IsAppBundleName(item.ItemPath) ||
+				// A symlink to a bundle opens the bundle too, whatever the link is called.
+				(!item.IsBrokenSymLink && FileExtensionHelpers.IsAppBundleName(item.SymLinkTarget)));
 
 		public static async Task OpenItemsWithExecutableAsync(IShellPage associatedInstance, IEnumerable<IStorageItemWithPath> items, string executablePath)
 		{

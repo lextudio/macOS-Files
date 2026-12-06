@@ -771,6 +771,12 @@ namespace Files.App.Views.Layouts
 				if (ParentShellPageInstance is not { } parentShellPage)
 					throw new InvalidOperationException("The details layout does not have a parent shell page.");
 
+				if (NavigationHelpers.IsMacOSAppBundle(item))
+				{
+					await NavigationHelpers.LaunchAppBundleAsync(item.ItemPath!);
+					return;
+				}
+
 				var itemType = item.PrimaryItemAttribute == StorageItemTypes.Folder ? FilesystemItemType.Directory : FilesystemItemType.File;
 				await NavigationHelpers.OpenPath(item.ItemPath!, parentShellPage, itemType);
 			}

@@ -22,7 +22,8 @@ namespace Files.App.Helpers
 	{
 		private static ILauncherService DesktopLauncher => Ioc.Default.GetRequiredService<ILauncherService>();
 
-		private static async Task LaunchAppBundleAsync(string path)
+		/// <summary>Launches a macOS application bundle, showing the usual error when it cannot be opened.</summary>
+		public static async Task LaunchAppBundleAsync(string path)
 		{
 			if (!await DesktopLauncher.OpenAsync([path]))
 				await DialogDisplayHelper.ShowDialogAsync(Strings.DesktopOpenFailedTitle.GetLocalizedResource(), Strings.DesktopOpenFailedText.GetLocalizedFormatResource(DisplaySanitizer.Field(path)));

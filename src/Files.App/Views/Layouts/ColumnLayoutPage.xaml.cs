@@ -192,6 +192,20 @@ namespace Files.App.Views.Layouts
 
 		internal void ClearOpenedFolderSelectionIndicator() => SetOpenedFolder(null);
 
+		// Opens a folder as the next column. A macOS application bundle never becomes a column: like Finder, an
+		// explicit open (double-click, Enter) launches it, and selecting it does nothing more.
+		private void OpenFolderInColumn(ListedItem item, bool launchAppBundle)
+		{
+			if (NavigationHelpers.IsMacOSAppBundle(item))
+			{
+				if (launchAppBundle && item.ItemPath is { } path)
+					_ = NavigationHelpers.LaunchAppBundleAsync(path);
+				return;
+			}
+
+			ItemInvoked?.Invoke(new ColumnParam { Source = this, NavPathParam = item is IShortcutItem { TargetPath.Length: > 0 } shortcut ? shortcut.TargetPath : item.ItemPath, ListView = FileList }, EventArgs.Empty);
+		}
+
 		protected override void ItemManipulationModel_ScrollIntoViewInvoked(object? sender, ListedItem e)
 		{
 			try
@@ -452,7 +466,7 @@ namespace Files.App.Views.Layouts
 
 			// Open the selected folder if selected through tap
 			if (UserSettingsService.FoldersSettingsService.OpenFoldersInColumnsViewWithSingleClick.ShouldOpenWithSingleClick(lastPointerDeviceType))
-				ItemInvoked?.Invoke(new ColumnParam { Source = this, NavPathParam = SelectedItem is IShortcutItem { TargetPath.Length: > 0 } shortcut ? shortcut.TargetPath : SelectedItem.ItemPath, ListView = FileList }, EventArgs.Empty);
+				OpenFolderInColumn(SelectedItem, launchAppBundle: false);
 			else
 				CloseFolder();
 		}
@@ -527,7 +541,7 @@ namespace Files.App.Views.Layouts
 				e.Handled = true;
 
 				if (IsItemSelected && SelectedItem?.PrimaryItemAttribute == StorageItemTypes.Folder)
-					ItemInvoked?.Invoke(new ColumnParam { Source = this, NavPathParam = SelectedItem is IShortcutItem { TargetPath.Length: > 0 } shortcut ? shortcut.TargetPath : SelectedItem.ItemPath, ListView = FileList }, EventArgs.Empty);
+					OpenFolderInColumn(SelectedItem, launchAppBundle: true);
 			}
 			else if (e.Key == VirtualKey.Enter && e.KeyStatus.IsMenuKeyDown)
 			{
@@ -601,7 +615,7 @@ namespace Files.App.Views.Layouts
 						break;
 					case StorageItemTypes.Folder:
 						if (!UserSettingsService.FoldersSettingsService.OpenFoldersInColumnsViewWithSingleClick.ShouldOpenWithSingleClick(e.PointerDeviceType))
-							ItemInvoked?.Invoke(new ColumnParam { Source = this, NavPathParam = item is IShortcutItem { TargetPath.Length: > 0 } shortcut ? shortcut.TargetPath : item.ItemPath, ListView = FileList }, EventArgs.Empty);
+							OpenFolderInColumn(item!, launchAppBundle: true);
 						break;
 					default:
 						if (UserSettingsService.FoldersSettingsService.DoubleClickToGoUp)
@@ -670,7 +684,7 @@ namespace Files.App.Views.Layouts
 				// SelectionChanged won't fire if the folder is already selected (e.g. from a prior right-click),
 				// so drive the single-click open from here too (#18584).
 				ResetRenameDoubleClick();
-				ItemInvoked?.Invoke(new ColumnParam { Source = this, NavPathParam = item is IShortcutItem { TargetPath.Length: > 0 } shortcut ? shortcut.TargetPath : item!.ItemPath, ListView = FileList }, EventArgs.Empty);
+				OpenFolderInColumn(item!, launchAppBundle: false);
 			}
 			else if (item is not null)
 			{
@@ -683,7 +697,7 @@ namespace Files.App.Views.Layouts
 					if (isItemFile)
 						await Commands.OpenItem.ExecuteAsync();
 					else if (isItemFolder)
-						ItemInvoked?.Invoke(new ColumnParam { Source = this, NavPathParam = item is IShortcutItem { TargetPath.Length: > 0 } shortcut ? shortcut.TargetPath : item.ItemPath, ListView = FileList }, EventArgs.Empty);
+						OpenFolderInColumn(item!, launchAppBundle: true);
 
 					return;
 				}
@@ -780,7 +794,7 @@ namespace Files.App.Views.Layouts
 			if (SelectedItems?.Count is 1
 				&& SelectedItem is not null
 				&& SelectedItem.PrimaryItemAttribute is StorageItemTypes.Folder)
-				ItemInvoked?.Invoke(new ColumnParam { Source = this, NavPathParam = SelectedItem is IShortcutItem { TargetPath.Length: > 0 } shortcut ? shortcut.TargetPath : SelectedItem.ItemPath, ListView = FileList }, EventArgs.Empty);
+				OpenFolderInColumn(SelectedItem, launchAppBundle: false);
 
 			base.SelectionRectangle_SelectionEnded(sender, e);
 		}

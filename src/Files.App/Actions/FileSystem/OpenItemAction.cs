@@ -30,7 +30,8 @@ namespace Files.App.Actions
 		public bool IsExecutable =>
 			context.HasSelection &&
 			!(context.ShellPage is ColumnShellPage &&
-			context.SelectedItem?.PrimaryItemAttribute == StorageItemTypes.Folder) &&
+			context.SelectedItem?.PrimaryItemAttribute == StorageItemTypes.Folder &&
+			!NavigationHelpers.IsMacOSAppBundle(context.SelectedItem)) &&
 			context.PageType != ContentPageTypes.RecycleBin;
 
 		public OpenItemAction()
