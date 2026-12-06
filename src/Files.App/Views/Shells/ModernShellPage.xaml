@@ -158,15 +158,20 @@
 
 		<!--  Shell Frame  -->
 		<Grid Grid.Row="2">
+			<Grid.RowDefinitions>
+				<RowDefinition Height="Auto" />
+				<RowDefinition Height="*" />
+			</Grid.RowDefinitions>
 			<Frame
 				x:Name="ItemDisplayFrame"
+				Grid.Row="1"
 				x:FieldModifier="public"
 				Navigated="ItemDisplayFrame_Navigated"
 				TabIndex="1" />
 			<InfoBar
 				x:Name="RecycleBinAccessInfoBar"
+				Grid.Row="0"
 				Margin="12"
-				VerticalAlignment="Top"
 				IsClosable="False"
 				IsOpen="False"
 				Severity="Warning"

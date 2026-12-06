@@ -74,7 +74,9 @@ namespace Files.Platform.MacOS
 				if (!Directory.Exists(_trashDir))
 					return false;
 
-				_ = Directory.GetFileSystemEntries(_trashDir);
+				// Opening the listing is enough to hit the privacy check; reading every entry is not needed.
+				using var entries = Directory.EnumerateFileSystemEntries(_trashDir).GetEnumerator();
+				_ = entries.MoveNext();
 				return false;
 			}
 			catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
@@ -389,20 +391,29 @@ namespace Files.Platform.MacOS
 					var parts = line.Split(FieldSeparator);
 					if (parts.Length < 5
 						|| !long.TryParse(parts[2], out var ticks)
-						|| !long.TryParse(parts[3], out var size))
+						|| !long.TryParse(parts[3], out var size)
+						|| ticks < DateTimeOffset.MinValue.UtcTicks
+						|| ticks > DateTimeOffset.MaxValue.UtcTicks)
 					{
 						continue;
 					}
 
-					entries.Add(new TrashIndexEntry(
-						Decode(parts[0]),
-						Decode(parts[1]),
-						new DateTimeOffset(ticks, TimeSpan.Zero),
-						size,
-						parts[4] == "1"));
+					// A corrupted line is skipped on its own, so it cannot hide the entries after it.
+					try
+					{
+						entries.Add(new TrashIndexEntry(
+							Decode(parts[0]),
+							Decode(parts[1]),
+							new DateTimeOffset(ticks, TimeSpan.Zero),
+							size,
+							parts[4] == "1"));
+					}
+					catch (FormatException)
+					{
+					}
 				}
 			}
-			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
+			catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
 			{
 			}
 

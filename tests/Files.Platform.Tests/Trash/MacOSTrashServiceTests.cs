@@ -67,6 +67,28 @@ namespace Files.Platform.Tests.Trash
 		}
 
 		[TestMethod]
+		public async Task ListAsyncSkipsCorruptedIndexLinesAndKeepsTheRest()
+		{
+			var trashed = Path.Combine(trash, "report.txt");
+			File.WriteAllBytes(trashed, new byte[7]);
+			static string Encode(string value) => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(value));
+			var deleted = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero);
+			Directory.CreateDirectory(Path.Combine(root, "data"));
+			File.WriteAllLines(Path.Combine(root, "data", "trash-index.tsv"),
+			[
+				"not base64!\tx\t1\t1\t0",
+				$"{Encode("/gone")}\t{Encode("/a")}\t{long.MaxValue}\t1\t0",
+				$"{Encode(trashed)}\t{Encode("/Users/me/report.txt")}\t{deleted.UtcTicks}\t7\t0",
+			]);
+
+			var item = (await service.ListAsync()).Single();
+
+			Assert.AreEqual(trashed, item.TrashedPath);
+			Assert.AreEqual("/Users/me/report.txt", item.OriginalPath, "The valid line after the corrupted ones is still read.");
+			Assert.AreEqual(deleted, item.DeletionDate);
+		}
+
+		[TestMethod]
 		public void IsListingRestrictedIsFalseForAReadableTrash()
 		{
 			Assert.IsFalse(service.IsListingRestricted());
