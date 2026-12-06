@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -95,7 +96,7 @@ namespace Files.Platform.MacOS
 				cancellationToken.ThrowIfCancellationRequested();
 				try
 				{
-					if (!File.Exists(path) && !Directory.Exists(path))
+					if (!EntryExists(path))
 					{
 						results.Add(TrashOperationResult.Failure(path, "The item does not exist."));
 						continue;
@@ -135,7 +136,7 @@ namespace Files.Platform.MacOS
 			foreach (var entry in LoadIndex())
 			{
 				cancellationToken.ThrowIfCancellationRequested();
-				if (!File.Exists(entry.TrashedPath) && !Directory.Exists(entry.TrashedPath))
+				if (!EntryExists(entry.TrashedPath))
 				{
 					RemoveIndex(entry.TrashedPath);
 					continue;
@@ -274,7 +275,7 @@ namespace Files.Platform.MacOS
 		{
 			foreach (var entry in LoadIndex())
 			{
-				if (File.Exists(entry.TrashedPath) || Directory.Exists(entry.TrashedPath))
+				if (EntryExists(entry.TrashedPath))
 					return Task.FromResult(true);
 			}
 
@@ -390,8 +391,8 @@ namespace Files.Platform.MacOS
 				{
 					var parts = line.Split(FieldSeparator);
 					if (parts.Length < 5
-						|| !long.TryParse(parts[2], out var ticks)
-						|| !long.TryParse(parts[3], out var size)
+						|| !long.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var ticks)
+						|| !long.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out var size)
 						|| ticks < DateTimeOffset.MinValue.UtcTicks
 						|| ticks > DateTimeOffset.MaxValue.UtcTicks)
 					{
@@ -430,8 +431,8 @@ namespace Files.Platform.MacOS
 				{
 					builder.Append(Encode(entry.TrashedPath)).Append(FieldSeparator)
 						.Append(Encode(entry.OriginalPath)).Append(FieldSeparator)
-						.Append(entry.DeletionDate.UtcTicks).Append(FieldSeparator)
-						.Append(entry.Size).Append(FieldSeparator)
+						.Append(entry.DeletionDate.UtcTicks.ToString(CultureInfo.InvariantCulture)).Append(FieldSeparator)
+						.Append(entry.Size.ToString(CultureInfo.InvariantCulture)).Append(FieldSeparator)
 						.Append(entry.IsDirectory ? '1' : '0')
 						.Append('\n');
 				}
@@ -531,6 +532,10 @@ namespace Files.Platform.MacOS
 					return candidate;
 			}
 		}
+
+		// Unlike File.Exists and Directory.Exists, also true for a broken symbolic link.
+		private static bool EntryExists(string path)
+			=> File.Exists(path) || Directory.Exists(path) || new FileInfo(path).LinkTarget is not null;
 
 		private static long FileLengthOrZero(string path)
 		{

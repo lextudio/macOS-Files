@@ -89,6 +89,21 @@ namespace Files.Platform.Tests.Trash
 		}
 
 		[TestMethod]
+		public async Task ListAsyncKeepsATrashedBrokenSymlink()
+		{
+			var trashed = Path.Combine(trash, "dangling");
+			File.CreateSymbolicLink(trashed, Path.Combine(root, "missing-target"));
+			static string Encode(string value) => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(value));
+			Directory.CreateDirectory(Path.Combine(root, "data"));
+			File.WriteAllLines(Path.Combine(root, "data", "trash-index.tsv"),
+				[$"{Encode(trashed)}\t{Encode("/Users/me/dangling")}\t{DateTimeOffset.UtcNow.UtcTicks}\t0\t0"]);
+
+			var item = (await service.ListAsync()).Single(i => i.TrashedPath == trashed);
+
+			Assert.AreEqual("/Users/me/dangling", item.OriginalPath, "A broken link is still an item in the trash.");
+		}
+
+		[TestMethod]
 		public void IsListingRestrictedIsFalseForAReadableTrash()
 		{
 			Assert.IsFalse(service.IsListingRestricted());

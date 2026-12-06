@@ -87,6 +87,9 @@ namespace Files.App.Views.Shells
 			var isRecycleBin = string.Equals(ShellViewModel?.WorkingDirectory, Constants.UserEnvironmentPaths.RecycleBinPath, StringComparison.OrdinalIgnoreCase);
 			var restricted = isRecycleBin && (Ioc.Default.GetService<Files.Platform.Abstractions.Trash.ITrashService>()?.IsListingRestricted() ?? false);
 			RecycleBinAccessInfoBar.IsOpen = restricted;
+
+			// A closed InfoBar still takes its margin in the layout.
+			RecycleBinAccessInfoBar.Visibility = restricted ? Visibility.Visible : Visibility.Collapsed;
 		}
 
 		private async void RecycleBinAccessSettingsButton_Click(object sender, RoutedEventArgs e)

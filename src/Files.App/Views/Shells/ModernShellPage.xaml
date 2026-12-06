@@ -175,6 +175,7 @@
 				IsClosable="False"
 				IsOpen="False"
 				Severity="Warning"
+				Visibility="Collapsed"
 				Title="{helpers:ResourceString Key=RecycleBinAccessTitle}"
 				Message="{helpers:ResourceString Key=RecycleBinAccessMessage}">
 				<InfoBar.ActionButton>
