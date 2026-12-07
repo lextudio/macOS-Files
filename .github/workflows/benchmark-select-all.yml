@@ -1,10 +1,11 @@
 # Copyright (c) Files Community
 # Licensed under the MIT License.
 
-# Headless select-all benchmark for the Linux desktop app (workflow_dispatch only).
-# Measures the traced `select-all` scope on a 10,003-item folder on a private Xvfb
-# display, following docs/linux-port/investigations/select-all-10k.md. Runner numbers
-# are not directly comparable with the local (Ryzen 7 5800X) cohort in the docs.
+# Headless select-all/clear/invert benchmark for the Linux desktop app (workflow_dispatch only).
+# Measures the traced `select-all`, `clear-selection` and `invert-selection` scopes on a
+# 10,003-item folder on a private Xvfb display, following
+# docs/linux-port/investigations/select-all-10k.md. Runner numbers are not directly
+# comparable with the local (Ryzen 7 5800X) cohort in the docs.
 
 name: Select-all benchmark (Linux, headless)
 
@@ -75,7 +76,9 @@ jobs:
         SEED
         chmod +x /tmp/lf-bench/tools/seed.sh
         # Navigation to the seeded Documents folder, Details layout, one cold Ctrl+A,
-        # then nine warm clear-and-reselect cycles through the Details header checkbox.
+        # nine warm clear-and-reselect cycles through the Details header checkbox, then
+        # two invert-selection invocations through the toolbar Selection options menu
+        # (the first shot proves the menu item is enabled).
         cat > /tmp/lf-bench/tools/actions.txt <<'ACTIONS'
         key ctrl+l
         sleep 1
@@ -128,14 +131,29 @@ jobs:
         sleep 4
         mousemove 291 170 click 1
         sleep 8
+        sleep 5
+        shot all-selected
+        # Selection options flyout: open the menu, prove Invert selection is enabled,
+        # invert everything away, then invert back to a full selection.
+        mousemove 1005 116 click 1
+        sleep 2
+        shot invert-menu
+        mousemove 1008 193 click 1
+        sleep 6
+        shot after-invert-cleared
+        mousemove 1005 116 click 1
+        sleep 2
+        mousemove 1008 193 click 1
         sleep 8
+        shot after-invert-reselected
+        sleep 3
         shot final
         ACTIONS
         # YAML strips the heredoc indentation; verify the file came out intact.
         sed -i 's/^        //' /tmp/lf-bench/tools/actions.txt
         sed -i 's/^        //' /tmp/lf-bench/tools/seed.sh
-        echo "mousemove lines: $(grep -c '^mousemove' /tmp/lf-bench/tools/actions.txt) (expect 19)"
-        [ "$(grep -c '^mousemove' /tmp/lf-bench/tools/actions.txt)" = "19" ] || { echo '::error::actions.txt corrupted'; head -30 /tmp/lf-bench/tools/actions.txt | cat -A; exit 1; }
+        echo "mousemove lines: $(grep -c '^mousemove' /tmp/lf-bench/tools/actions.txt) (expect 23)"
+        [ "$(grep -c '^mousemove' /tmp/lf-bench/tools/actions.txt)" = "23" ] || { echo '::error::actions.txt corrupted'; head -30 /tmp/lf-bench/tools/actions.txt | cat -A; exit 1; }
         # Ubuntu's ffmpeg reads a byte from inherited stdin (the actions file) when it runs
         # in the harness's shot() (no -nostdin), swallowing the first character of the next
         # action line. The measured app is untouched; this only fixes the harness's ffmpeg
@@ -151,7 +169,7 @@ jobs:
         python3 - <<'PY'
         import re, statistics
         pat = re.compile(r"\[files-trace\] id=(\d+) parent=(-?\d+) operation=(\S+) ms=([0-9.]+) thread=(\d+) ui=(\S+) outcome=(\S+)")
-        ops = ("select-all", "select-all.control-mutation", "invert-selection", "clear-selection")
+        ops = ("select-all", "select-all.control-mutation", "invert-selection", "clear-selection", "clear-selection.control-mutation")
         recs = []
         with open("/tmp/lf-bench/out/app.log", errors="replace") as f:
             for line in f:

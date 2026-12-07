@@ -274,6 +274,33 @@ namespace Files.App.Views.Layouts
 		{
 			using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("clear-selection", DispatcherQueue.HasThreadAccess);
 			var removed = ListViewBase.SelectedItems.ToList();
+			if (removed.Count > 0 && ListViewBase.SelectionMode is ListViewSelectionMode.Multiple or ListViewSelectionMode.Extended)
+			{
+				isApplyingBulkSelection = true;
+				try
+				{
+					using var mutationTrace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Enabled
+						? Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("clear-selection.control-mutation", DispatcherQueue.HasThreadAccess)
+						: default;
+					// The fork's DeselectRange (Uno 6.7.135-wayland.11) clears the flat item space in one pass
+					// and raises a single SelectionChanged, while SelectedItems.Clear() removes items one by
+					// one. On the desktop grouped path the range also passes over the synthesized headers,
+					// which are never selected, so they cannot change.
+					ListViewBase.DeselectRange(new ItemIndexRange(0, (uint)ListViewBase.Items.Count));
+					// DeselectRange only reaches items still in Items; drop anything left over.
+					if (ListViewBase.SelectedItems.Count > 0)
+						ListViewBase.SelectedItems.Clear();
+				}
+				finally
+				{
+					isApplyingBulkSelection = false;
+				}
+
+				RaiseAggregateSelectionChanged(removed, [], "clear-selection");
+				return;
+			}
+
+			// Single or None selection keeps the per-item mutation.
 			ApplyBulkSelection([], removed, "clear-selection");
 		}
 

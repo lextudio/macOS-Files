@@ -36,9 +36,28 @@ Headless LinuxFiles Details view, 10,003 items, software rendering, from [MemerG
 
 The per-add event cadence is preserved (direct item changes, as documented by Microsoft); Uno no longer pays the unguarded backing lookup per add. Native WinUI runtime parity remains unverified.
 
-### Pending (fork bulk range APIs, 6.7.135-wayland.11)
+### Measured (2026-12-08, fork bulk range APIs, 6.7.135-wayland.11)
 
-With the fork bulk selection APIs merged ([MemerGamer/uno#13](https://github.com/MemerGamer/uno/pull/13), packages 6.7.135-wayland.11), select-all calls `ListViewBase.SelectAll()` and invert selection resolves contiguous index windows through `SelectRange`/`DeselectRange` (see `BaseGroupableLayoutPage`), replacing the per-item `SelectedItems` mutations measured above. The 292 ms median `select-all.control-mutation` cohort should shrink to a single source pass, but **no measurement exists yet**: the headless benchmark from the section below is pending and will be run by the owner on suitable hardware. Until then the numbers above describe the wayland.9 cohort only.
+With the fork bulk selection APIs merged ([MemerGamer/uno#13](https://github.com/MemerGamer/uno/pull/13), packages 6.7.135-wayland.11), select-all calls `ListViewBase.SelectAll()` and invert selection resolves contiguous index windows through `SelectRange`/`DeselectRange` (see `BaseGroupableLayoutPage`). Headless benchmark from PR #273's workflow (`benchmark-select-all.yml`), 10,003 items, Details view, software rendering; local cohort on the Ryzen 7 5800X, CI cohort on ubuntu-24.04 runners.
+
+- Warm select-all: **15.0 ms local / 21.9 ms CI warm median** (cold 32.2 local / 40.2 CI). The wayland.9 cohort's 292 ms median `select-all.control-mutation` shrank to 1.9 ms local / 3.1 ms CI: the per-item `SelectedItems` mutation phase is gone, confirming the single-pass `SelectAll()` prediction above.
+- Warm clear-selection (Details header checkbox off): **~391 ms local / ~460 ms CI warm median** (cold 397.4 local / 498.4 CI), i.e. the "~430 ms" cost of `SelectedItems.Clear()` reported with the 10k benchmark. Clearing lagged selection by orders of magnitude and was the slowest selection operation.
+- Invert selection: no records — the toolbar flyout item was permanently disabled on Linux (see below), so the operation could not be invoked.
+
+### HasItem fix and bulk clear (2026-12-08, `fix/invert-and-clear-selection`)
+
+Two defects found by the benchmark cohort above, both fixed on the branch this document accompanies:
+
+1. **Invert selection always disabled on Linux.** `ToolbarViewModel.HasItem` was only set by `View_VectorChanged`, but the Linux lists bind the observable source directly (`BaseLayoutPage.LayoutItemsSource`, see the `LINUX-TODO(listing)` note), so that event never fires and `InvertSelectionAction.IsExecutable` stayed false. `BaseLayoutPage` now tracks `HasItem` from the bound source's own `CollectionChanged` (dispatched to the UI thread); `View_VectorChanged` remains as a fallback. This also un-gates every other command keyed on `IContentPageContext.HasItem` (clear selection via the toolbar is gated on selection state, select all is unaffected).
+2. **Clearing a 10k selection cost ~430 ms.** `ItemManipulationModel_ClearSelectionInvoked` fell through to `SelectedItems.Clear()`. In Multiple/Extended mode it now deselects the flat item space in one pass with `DeselectRange(new ItemIndexRange(0, (uint)count))` under the same suppression guard the select-all/invert bulk paths use (PR #266); Single/None keep the per-item mutation.
+
+Local cohort, same harness as the 2026-12-08 baseline above (before on `main`, after on the fix branch, same machine, same session layout):
+
+- Clear-selection warm median: **391.1 → 60.7 ms** (cold 397.4 → 79.7); `clear-selection.control-mutation` warm median 3.6 ms — the one-pass `DeselectRange` cut the dominant phase ~6.4×.
+- Invert selection: enabled in the flyout (screenshot proof in the PR); first invocation 61.0 ms (deselect 10,003), warm (none → all) 16.2 ms. SelectRange in the select direction matches the 15 ms select-all pass.
+- Warm select-all unchanged: 15.0 → 15.2 ms median (within noise).
+- CI cohort (run 47940926010 on `bench/invert-clear`): clear-selection **460.4 → 52.2 ms warm median** (cold 498.4 → 70.3), invert-selection enabled and measured — cold 46.7 ms (deselect 10,003), warm 38.4 ms (none → all) — and warm select-all 16.7 ms against the 21.9 ms before-cohort (single-runner runs, treat the delta as instance variance; `clear-selection.control-mutation` warm median 4.7 ms).
+- Checks: `dotnet build src/Files.App -f net10.0-desktop` clean; `Files.Platform.Tests` 1,678 passed / 0 failed / 12 skipped (direct DLL execution; `dotnet test` handshake still blocked by the sandbox named-pipe denial).
 
 ## Headless verification and screenshots
 
