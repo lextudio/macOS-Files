@@ -17,6 +17,8 @@ namespace Files.Platform.Tests.Volumes
 		private readonly List<string> verbs = [];
 		private DateTimeOffset now = new(2026, 12, 7, 9, 0, 0, TimeSpan.Zero);
 		private string destinationInfo = Destination;
+		private string? stopResult = string.Empty;
+		private string? statusResult = "{\n    DestinationMountPoint = \"/Volumes/Backup\";\n    Percent = \"0.5\";\n    Running = 1;\n}";
 
 		private TimeMachineReader CreateReader()
 			=> new(verb =>
@@ -25,7 +27,8 @@ namespace Files.Platform.Tests.Volumes
 				return verb switch
 				{
 					"destinationinfo" => destinationInfo,
-					"status" => "{\n    DestinationMountPoint = \"/Volumes/Backup\";\n    Percent = \"0.5\";\n    Running = 1;\n}",
+					"status" => statusResult,
+					"stopbackup" => stopResult,
 					_ => string.Empty,
 				};
 			}, () => now);
@@ -85,9 +88,46 @@ namespace Files.Platform.Tests.Volumes
 		[TestMethod]
 		public void StopBackupRunsTheStopVerb()
 		{
-			CreateReader().StopBackup();
+			Assert.IsTrue(CreateReader().StopBackup());
 
 			CollectionAssert.AreEqual(new[] { "stopbackup" }, verbs);
+		}
+
+		[TestMethod]
+		public void AFailedStopIsReportedWhileTheBackupStillRuns()
+		{
+			stopResult = null;
+
+			Assert.IsFalse(CreateReader().StopBackup());
+		}
+
+		[TestMethod]
+		public void AFailedStopIsNotReportedWhenTheBackupIsAlreadyOver()
+		{
+			stopResult = null;
+			statusResult = "{\n    Running = 0;\n}";
+
+			Assert.IsTrue(CreateReader().StopBackup());
+		}
+
+		[TestMethod]
+		public void AFailedStopIsNotReportedWhenTheStatusCannotBeRead()
+		{
+			stopResult = null;
+			statusResult = null;
+
+			Assert.IsTrue(CreateReader().StopBackup());
+		}
+
+		[TestMethod]
+		public void FailedReadsGiveNoDestinationsAndAnIdleStatus()
+		{
+			destinationInfo = null!;
+			statusResult = null;
+			var reader = CreateReader();
+
+			Assert.AreEqual(0, reader.GetDestinationMountPoints().Count);
+			Assert.IsFalse(reader.GetStatus().Running);
 		}
 	}
 }

@@ -23,9 +23,11 @@ namespace Files.Platform.MacOS
 		public static TimeMachineStatus GetStatus() => reader.GetStatus();
 
 		/// <summary>Stops the backup that is running (<c>tmutil stopbackup</c>).</summary>
-		public static void StopBackup() => reader.StopBackup();
+		/// <returns>False when the request failed and a backup is still running.</returns>
+		public static bool StopBackup() => reader.StopBackup();
 
-		private static string Run(string verb)
+		// Returns what tmutil printed, or null when it could not be started, timed out or reported an error
+		private static string? Run(string verb)
 		{
 			try
 			{
@@ -39,7 +41,7 @@ namespace Files.Platform.MacOS
 
 				using var process = Process.Start(startInfo);
 				if (process is null)
-					return string.Empty;
+					return null;
 
 				// Drain both pipes concurrently; reading them one after the other can deadlock on a full pipe
 				var output = process.StandardOutput.ReadToEndAsync();
@@ -56,14 +58,15 @@ namespace Files.Platform.MacOS
 					{
 					}
 
-					return output.Wait(TimeSpan.FromMilliseconds(500)) ? output.Result : string.Empty;
+					return null;
 				}
 
-				return output.GetAwaiter().GetResult();
+				var printed = output.GetAwaiter().GetResult();
+				return process.ExitCode == 0 ? printed : null;
 			}
 			catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or System.IO.IOException)
 			{
-				return string.Empty;
+				return null;
 			}
 		}
 	}

@@ -13,7 +13,7 @@ namespace Files.Platform.Tests.Volumes
 	public sealed class TimeMachineWatchListTests
 	{
 		[TestMethod]
-		public void MountedDestinationsAreKept()
+		public void RegisteredDestinationsAreListed()
 		{
 			var list = new TimeMachineWatchList<object>();
 			var backup = new object();
@@ -21,13 +21,11 @@ namespace Files.Platform.Tests.Volumes
 			list.Add(backup, "/Volumes/Backup");
 			list.Add(nas, "/Volumes/NAS");
 
-			var alive = list.Prune(_ => true);
-
-			CollectionAssert.AreEqual(new[] { (backup, "/Volumes/Backup"), (nas, "/Volumes/NAS") }, alive.ToArray());
+			CollectionAssert.AreEqual(new[] { (backup, "/Volumes/Backup"), (nas, "/Volumes/NAS") }, Items(list));
 		}
 
 		[TestMethod]
-		public void AnEjectedDestinationIsDroppedForGood()
+		public void ARemovedDestinationIsDroppedForGood()
 		{
 			var list = new TimeMachineWatchList<object>();
 			var backup = new object();
@@ -35,21 +33,36 @@ namespace Files.Platform.Tests.Volumes
 			list.Add(backup, "/Volumes/Backup");
 			list.Add(nas, "/Volumes/NAS");
 
-			Assert.AreEqual(1, list.Prune(mountPoint => mountPoint != "/Volumes/Backup").Count);
+			list.Remove([list.Snapshot().Single(entry => entry.MountPoint == "/Volumes/Backup").Id]);
 
-			// Mounted again later, it only comes back through a new registration
-			var alive = list.Prune(_ => true);
-			CollectionAssert.AreEqual(new[] { (nas, "/Volumes/NAS") }, alive.ToArray());
+			CollectionAssert.AreEqual(new[] { (nas, "/Volumes/NAS") }, Items(list));
+			Assert.IsFalse(list.IsEmpty);
 		}
 
 		[TestMethod]
-		public void TheListEmptiesWhenEveryDestinationIsGone()
+		public void TheListEmptiesWhenEveryDestinationIsRemoved()
 		{
 			var list = new TimeMachineWatchList<object>();
-			list.Add(new object(), "/Volumes/Backup");
+			var backup = new object();
+			list.Add(backup, "/Volumes/Backup");
+			Assert.IsFalse(list.IsEmpty);
 
-			Assert.AreEqual(0, list.Prune(_ => false).Count);
-			Assert.AreEqual(0, list.Prune(_ => true).Count);
+			list.Remove(list.Snapshot().Select(entry => entry.Id).ToArray());
+
+			Assert.IsTrue(list.IsEmpty);
+			GC.KeepAlive(backup);
+		}
+
+		[TestMethod]
+		public void RemovingNothingKeepsEverything()
+		{
+			var list = new TimeMachineWatchList<object>();
+			var backup = new object();
+			list.Add(backup, "/Volumes/Backup");
+
+			list.Remove([]);
+
+			CollectionAssert.AreEqual(new[] { (backup, "/Volumes/Backup") }, Items(list));
 		}
 
 		[TestMethod]
@@ -60,7 +73,22 @@ namespace Files.Platform.Tests.Volumes
 			list.Add(backup, "/Volumes/Old");
 			list.Add(backup, "/Volumes/Backup");
 
-			CollectionAssert.AreEqual(new[] { (backup, "/Volumes/Backup") }, list.Prune(_ => true).ToArray());
+			CollectionAssert.AreEqual(new[] { (backup, "/Volumes/Backup") }, Items(list));
+		}
+
+		[TestMethod]
+		public void AnItemRegisteredAgainAfterTheSnapshotSurvivesTheRemoval()
+		{
+			var list = new TimeMachineWatchList<object>();
+			var backup = new object();
+			list.Add(backup, "/Volumes/Backup");
+			var stale = list.Snapshot().Select(entry => entry.Id).ToArray();
+
+			// The volume was mounted again while the old registration was being probed
+			list.Add(backup, "/Volumes/Backup");
+			list.Remove(stale);
+
+			CollectionAssert.AreEqual(new[] { (backup, "/Volumes/Backup") }, Items(list));
 		}
 
 		[TestMethod]
@@ -73,8 +101,12 @@ namespace Files.Platform.Tests.Volumes
 			GC.WaitForPendingFinalizers();
 			GC.Collect();
 
-			Assert.AreEqual(0, list.Prune(_ => true).Count);
+			Assert.AreEqual(0, list.Snapshot().Count);
+			Assert.IsTrue(list.IsEmpty);
 		}
+
+		private static (object, string)[] Items(TimeMachineWatchList<object> list)
+			=> list.Snapshot().Select(entry => (entry.Item, entry.MountPoint)).ToArray();
 
 		[MethodImpl(MethodImplOptions.NoInlining)]
 		private static void AddUnreferenced(TimeMachineWatchList<object> list)
