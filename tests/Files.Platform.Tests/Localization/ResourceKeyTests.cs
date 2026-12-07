@@ -51,6 +51,19 @@ namespace Files.Platform.Tests.Localization
 				.Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"));
 
 		[TestMethod]
+		public void EnUs_CallsTheBinTrash()
+		{
+			// "RecycleBin" is shown as "Trash", as GNOME, KDE and macOS call it; the other strings must match.
+			var doc = XDocument.Load(Path.Combine(AppDir, "Strings", "en-US", "Resources.resw"));
+			var stale = doc.Descendants("data")
+				.Where(d => ((string?)d.Element("value") ?? string.Empty).Contains("recycle bin", StringComparison.OrdinalIgnoreCase))
+				.Select(d => (string)d.Attribute("name")!)
+				.ToList();
+
+			Assert.AreEqual(0, stale.Count, "en-US strings that still say Recycle Bin: " + string.Join(", ", stale));
+		}
+
+		[TestMethod]
 		public void LiteralKeysUsedInCode_ExistInEnUs()
 		{
 			var keys = LoadKeys("en-US");
