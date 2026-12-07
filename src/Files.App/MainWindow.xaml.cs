@@ -34,7 +34,8 @@ namespace Files.App
 			using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.window-resources", true);
 			InitializeComponent();
 
-			ExtendsContentIntoTitleBar = UseClientSideDecorations;
+			// macOS extends the content under the native title bar through AppKit instead (see MainWindow.MacOS.cs).
+			ExtendsContentIntoTitleBar = UseClientSideDecorations && !OperatingSystem.IsMacOS();
 			Title = OperatingSystem.IsLinux() ? Strings.DesktopAppDisplayName.GetLocalizedResource() : "Files";
 			Title = FormatRootModeTitle(Title);
 			AppWindow.TitleBar.ButtonBackgroundColor = Colors.Transparent;
