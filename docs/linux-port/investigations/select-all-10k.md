@@ -36,6 +36,10 @@ Headless LinuxFiles Details view, 10,003 items, software rendering, from [MemerG
 
 The per-add event cadence is preserved (direct item changes, as documented by Microsoft); Uno no longer pays the unguarded backing lookup per add. Native WinUI runtime parity remains unverified.
 
+### Pending (fork bulk range APIs, 6.7.135-wayland.11)
+
+With the fork bulk selection APIs merged ([MemerGamer/uno#13](https://github.com/MemerGamer/uno/pull/13), packages 6.7.135-wayland.11), select-all calls `ListViewBase.SelectAll()` and invert selection resolves contiguous index windows through `SelectRange`/`DeselectRange` (see `BaseGroupableLayoutPage`), replacing the per-item `SelectedItems` mutations measured above. The 292 ms median `select-all.control-mutation` cohort should shrink to a single source pass, but **no measurement exists yet**: the headless benchmark from the section below is pending and will be run by the owner on suitable hardware. Until then the numbers above describe the wayland.9 cohort only.
+
 ## Headless verification and screenshots
 
 On a machine that can run Uno desktop:

@@ -7,6 +7,7 @@ using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using System.Runtime.InteropServices;
@@ -230,12 +231,42 @@ namespace Files.App.Views.Layouts
 			}
 		}
 
+		/// <summary>
+		/// The most index windows we resolve through the fork's range APIs before the per-call source pass
+		/// would cost more than the per-item mutation fallback.
+		/// </summary>
+		private const int MaxSelectionWindows = 64;
+
 		protected virtual void ItemManipulationModel_SelectAllItemsInvoked(object? sender, EventArgs e)
 		{
 			using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("select-all", DispatcherQueue.HasThreadAccess);
-			// Uno doesn't implement SelectAll. Each Add raises SelectionChanged, so update the page once at the end instead of per item.
 			var selected = ListViewBase.SelectedItems.ToHashSet(ReferenceEqualityComparer.Instance);
 			var added = GetAllItems().Where(item => !selected.Contains(item)).Cast<object>().ToList();
+			if (added.Count > 0 && ListViewBase.SelectionMode is ListViewSelectionMode.Multiple or ListViewSelectionMode.Extended)
+			{
+				isApplyingBulkSelection = true;
+				try
+				{
+					using var mutationTrace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Enabled
+						? Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("select-all.control-mutation", DispatcherQueue.HasThreadAccess)
+						: default;
+					// The fork's SelectAll (Uno 6.7.135-wayland.11) selects the flat item space in one pass
+					// and raises a single SelectionChanged. On the desktop grouped path that space also
+					// contains the synthesized header containers, so strip them again before the refresh.
+					ListViewBase.SelectAll();
+					foreach (var header in ListViewBase.SelectedItems.Where(x => x is not ListedItem).ToList())
+						ListViewBase.SelectedItems.Remove(header);
+				}
+				finally
+				{
+					isApplyingBulkSelection = false;
+				}
+
+				RaiseAggregateSelectionChanged([], added, "select-all");
+				return;
+			}
+
+			// Single or None selection keeps the per-item mutation.
 			ApplyBulkSelection(added, [], "select-all");
 		}
 
@@ -252,6 +283,17 @@ namespace Files.App.Views.Layouts
 			var removed = ListViewBase.SelectedItems.ToList();
 			var selected = removed.ToHashSet(ReferenceEqualityComparer.Instance);
 			var added = GetAllItems().Where(item => !selected.Contains(item)).Cast<object>().ToList();
+			if (added.Count == 0 && removed.Count == 0)
+				return;
+
+			if (ListViewBase.SelectionMode is ListViewSelectionMode.Multiple or ListViewSelectionMode.Extended
+				&& TryInvertSelectionByRanges(selected))
+			{
+				RaiseAggregateSelectionChanged(removed, added, "invert-selection");
+				return;
+			}
+
+			// Single or None selection, or a selection too scattered for the window budget, keeps the per-item mutation.
 			ApplyBulkSelection(added, removed, "invert-selection");
 		}
 
@@ -277,10 +319,86 @@ namespace Files.App.Views.Layouts
 				isApplyingBulkSelection = false;
 			}
 
+			RaiseAggregateSelectionChanged(removed, added, operation);
+		}
+
+		private void RaiseAggregateSelectionChanged(List<object> removed, List<object> added, string operation)
+		{
 			using var refreshTrace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Enabled
 				? Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin($"{operation}.page-refresh", DispatcherQueue.HasThreadAccess)
 				: default;
 			FileList_SelectionChanged(ListViewBase, new SelectionChangedEventArgs(removed, added));
+		}
+
+		/// <summary>
+		/// Inverts the selection through the fork's SelectRange/DeselectRange (Uno 6.7.135-wayland.11+),
+		/// which resolve each range in one source pass and raise one SelectionChanged per call. Windows are
+		/// built over the ListView's flat item space, which on the desktop grouped path interleaves the
+		/// synthesized header containers with rows, so headers are never selected. Returns false when the
+		/// caller should fall back to the per-item mutation.
+		/// </summary>
+		private bool TryInvertSelectionByRanges(HashSet<object> selected)
+		{
+			var windows = new List<(long FirstIndex, uint Length, bool Select)>();
+			var index = -1;
+			long start = -1;
+			long end = -1;
+			var startSelects = false;
+
+			void CloseWindow()
+			{
+				if (start != -1)
+				{
+					windows.Add((start, (uint)(end - start + 1), startSelects));
+					start = end = -1;
+				}
+			}
+
+			foreach (var item in ListViewBase.Items)
+			{
+				index++;
+				if (item is not ListedItem)
+				{
+					CloseWindow();
+					continue;
+				}
+
+				var selects = !selected.Contains(item);
+				if (start != -1 && selects == startSelects)
+				{
+					end = index;
+					continue;
+				}
+
+				CloseWindow();
+				start = index;
+				end = index;
+				startSelects = selects;
+			}
+
+			CloseWindow();
+
+			if (windows.Count == 0 || windows.Count > MaxSelectionWindows)
+				return false;
+
+			isApplyingBulkSelection = true;
+			try
+			{
+				foreach (var (firstIndex, length, select) in windows)
+				{
+					var range = new ItemIndexRange((int)firstIndex, length);
+					if (select)
+						ListViewBase.SelectRange(range);
+					else
+						ListViewBase.DeselectRange(range);
+				}
+			}
+			finally
+			{
+				isApplyingBulkSelection = false;
+			}
+
+			return true;
 		}
 
 		protected virtual void ItemManipulationModel_StartRenameItemInvoked(object? sender, EventArgs e)

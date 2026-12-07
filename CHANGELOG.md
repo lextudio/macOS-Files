@@ -4,6 +4,8 @@ LinuxFiles is an independent Linux-only fork of [Files](https://github.com/files
 
 ## Unreleased
 
+- Select all and invert selection in Details, Grid, List and Columns flip the selection through the Uno fork's bulk range APIs (`SelectAll`/`SelectRange`/`DeselectRange`, [Uno 6.7.135-wayland.11](https://github.com/MemerGamer/uno/releases/tag/uno-wayland-6.7.135-wayland.11), [MemerGamer/uno#13](https://github.com/MemerGamer/uno/pull/13)), replacing up to one collection mutation per file with single-pass index ranges and one batched collection change per operation.
+
 ## 0.1.0-alpha10 - 2026-12-06
 
 Tenth public alpha, with dot-prefixed files hidden by default, hardier single-instance launches, and stability fixes brought over from upstream Files. Expect rough edges and keep backups. [Report issues](https://github.com/MemerGamer/LinuxFiles/issues).
