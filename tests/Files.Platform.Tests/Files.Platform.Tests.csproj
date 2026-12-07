@@ -75,6 +75,7 @@
         <Compile Include="../../src/Files.App/Utils/Global/SpinClock.cs" Link="Volumes/SpinClock.cs" />
         <Compile Include="../../src/Files.App/Utils/Global/BackupIndicatorShapes.cs" Link="Volumes/BackupIndicatorShapes.cs" />
         <Compile Include="../../src/Files.App/Utils/Storage/Helpers/LocationRootPath.cs" Link="Navigation/LocationRootPath.cs" />
+        <Compile Include="../../src/Files.App/Utils/Global/MacOSIosDevicePath.cs" Link="Devices/MacOSIosDevicePath.cs" />
         <Compile Include="../../src/Files.App/Views/Shells/BaseShellPage.Navigation.cs" Link="Navigation/BaseShellPage.Navigation.cs" />
     </ItemGroup>
 
