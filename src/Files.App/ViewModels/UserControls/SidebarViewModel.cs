@@ -473,31 +473,9 @@ namespace Files.App.ViewModels.UserControls
 			catch (Exception) { }
 		}
 
+		// Read in process: spawning scutil took up to most of a second on the UI thread the first time.
 		private static string GetComputerName()
-		{
-			try
-			{
-				var startInfo = new System.Diagnostics.ProcessStartInfo("/usr/sbin/scutil")
-				{
-					RedirectStandardOutput = true,
-					UseShellExecute = false,
-				};
-				startInfo.ArgumentList.Add("--get");
-				startInfo.ArgumentList.Add("ComputerName");
-
-				using var process = System.Diagnostics.Process.Start(startInfo);
-				if (process is not null)
-				{
-					var name = process.StandardOutput.ReadToEnd().Trim();
-					process.WaitForExit(1000);
-					if (!string.IsNullOrEmpty(name))
-						return name;
-				}
-			}
-			catch (Exception) { }
-
-			return Environment.MachineName;
-		}
+			=> Files.Platform.MacOS.Native.MacOSSystemNames.GetComputerName() ?? Environment.MachineName;
 #endif
 
 		private void Manager_DataChangedForNetworkComputers(object? sender, NotifyCollectionChangedEventArgs e) => Manager_DataChanged(SectionType.Network, e);

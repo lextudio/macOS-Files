@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
+using Files.Platform.MacOS.Native;
 using static Files.Platform.MacOS.Native.MacOSDnsSd;
 
 namespace Files.Platform.MacOS.Network
@@ -20,7 +21,7 @@ namespace Files.Platform.MacOS.Network
 
 		private readonly object gate = new();
 		// This Mac advertises itself when file sharing is on; Finder does not list it, so neither do we.
-		private readonly BonjourServerSet servers = new(GetLocalHostName() ?? Environment.MachineName);
+		private readonly BonjourServerSet servers = new(MacOSSystemNames.GetLocalHostName() ?? Environment.MachineName);
 
 		// Only touched on the browser thread (inside DNSServiceProcessResult callbacks).
 		private readonly Dictionary<(string Name, string Domain), (nint Ref, GCHandle Handle)> resolves = [];
