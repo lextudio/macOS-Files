@@ -1031,6 +1031,7 @@
 											HorizontalAlignment="Left"
 											VerticalAlignment="Center"
 											BeforeTextChanging="ItemNameTextBox_BeforeTextChanging"
+											IsSpellCheckEnabled="False"
 											TextWrapping="NoWrap"
 											Visibility="Collapsed">
 											<TextBox.Resources>

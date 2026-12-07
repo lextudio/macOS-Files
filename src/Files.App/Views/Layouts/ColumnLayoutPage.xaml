@@ -312,6 +312,7 @@
 									HorizontalAlignment="Stretch"
 									VerticalAlignment="Stretch"
 									BeforeTextChanging="ItemNameTextBox_BeforeTextChanging"
+									IsSpellCheckEnabled="False"
 									TextAlignment="Left"
 									TextWrapping="NoWrap"
 									Visibility="Collapsed">
