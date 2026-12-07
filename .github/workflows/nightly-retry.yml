@@ -1,0 +1,46 @@
+# Copyright (c) Files Community
+# Licensed under the MIT License.
+
+# Abstract:
+#   Re-runs a failed Nightly build from main exactly once. The nightly macOS job runs on
+#   GitHub-hosted arm64 runners, and that pool has transient acquisition failures: on
+#   2026-12-07 (10:08-15:20 UTC) several nightly builds were cancelled after ~15 minutes
+#   with GitHub's annotations "The job was not acquired by Runner of type hosted even
+#   after multiple attempts" and "Due to capacity constraints, jobs targeting macOS arm64
+#   runners may experience longer queue times" — the jobs never executed a single step.
+#   Without this workflow such a scheduler blip silently drops the macOS zip from the
+#   nightly release. PR runs, dry runs and already-retried attempts (run_attempt > 1) are
+#   never retried, so a genuinely broken build is only built twice, not in a loop.
+
+name: Nightly retry
+
+on:
+  workflow_run:
+    workflows: [Nightly]
+    types: [completed]
+
+permissions:
+  actions: write
+
+concurrency:
+  group: nightly-retry-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+
+  rerun-once:
+
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-24.04
+
+    steps:
+
+    - name: Re-run the failed Nightly build
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RUN_ID: ${{ github.event.workflow_run.id }}
+      run: gh run rerun "$RUN_ID" -R "$GITHUB_REPOSITORY"
