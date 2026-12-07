@@ -12,31 +12,44 @@ namespace Files.App.Utils
 	/// </summary>
 	internal sealed class TimeMachineWatchList<T> where T : class
 	{
-		private readonly List<(WeakReference<T> Item, string MountPoint)> entries = [];
+		private readonly List<(long Id, WeakReference<T> Item, string MountPoint)> entries = [];
+		private long lastId;
+
+		/// <summary>Whether nothing is followed any more.</summary>
+		public bool IsEmpty
+			=> entries.Count == 0;
 
 		/// <summary>Follows <paramref name="item"/>, replacing an earlier registration of the same item.</summary>
 		public void Add(T item, string mountPoint)
 		{
 			entries.RemoveAll(e => !e.Item.TryGetTarget(out var target) || ReferenceEquals(target, item));
-			entries.Add((new WeakReference<T>(item), mountPoint));
+			entries.Add((++lastId, new WeakReference<T>(item), mountPoint));
 		}
 
-		/// <summary>
-		/// Returns the items still to update, after dropping the ones that were collected or whose volume is gone.
-		/// </summary>
-		public IReadOnlyList<(T Item, string MountPoint)> Prune(Func<string, bool> isMounted)
+		/// <summary>Returns the registrations whose item is still alive, after dropping the collected ones.</summary>
+		public IReadOnlyList<(long Id, T Item, string MountPoint)> Snapshot()
 		{
-			var alive = new List<(T Item, string MountPoint)>();
+			var alive = new List<(long Id, T Item, string MountPoint)>();
 			entries.RemoveAll(e =>
 			{
-				if (!e.Item.TryGetTarget(out var target) || !isMounted(e.MountPoint))
+				if (!e.Item.TryGetTarget(out var target))
 					return true;
 
-				alive.Add((target, e.MountPoint));
+				alive.Add((e.Id, target, e.MountPoint));
 				return false;
 			});
 
 			return alive;
+		}
+
+		/// <summary>
+		/// Drops the registrations with these ids, for volumes found gone since <see cref="Snapshot"/>. An item
+		/// registered again in the meantime has a new id and stays.
+		/// </summary>
+		public void Remove(IReadOnlyCollection<long> ids)
+		{
+			if (ids.Count > 0)
+				entries.RemoveAll(e => ids.Contains(e.Id));
 		}
 	}
 }

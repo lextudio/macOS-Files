@@ -5182,4 +5182,7 @@
   <data name="TimeMachineStopBackup" xml:space="preserve">
     <value>Stop backing up</value>
   </data>
+  <data name="TimeMachineStopBackupFailed" xml:space="preserve">
+    <value>Time Machine could not stop the backup.</value>
+  </data>
 </root>
