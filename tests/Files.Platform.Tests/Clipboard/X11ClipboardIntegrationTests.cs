@@ -3,12 +3,10 @@
 
 using Files.Platform.Abstractions.Clipboard;
 using Files.Platform.Linux.Clipboard;
+using Files.Platform.Tests.Windowing;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
-using System.Diagnostics;
-using System.IO;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 
 namespace Files.Platform.Tests.Clipboard
@@ -20,82 +18,18 @@ namespace Files.Platform.Tests.Clipboard
 	[TestClass]
 	public sealed partial class X11ClipboardIntegrationTests
 	{
-		// Environment.SetEnvironmentVariable does not reach the native environment libX11 reads.
-		[System.Runtime.InteropServices.LibraryImport("libc", EntryPoint = "setenv", StringMarshalling = System.Runtime.InteropServices.StringMarshalling.Utf8)]
-		private static partial int SetNativeEnv(string name, string value, int overwrite);
-
-		[System.Runtime.InteropServices.LibraryImport("libc", EntryPoint = "unsetenv", StringMarshalling = System.Runtime.InteropServices.StringMarshalling.Utf8)]
-		private static partial int UnsetNativeEnv(string name);
-
-		private static Process? s_xvfb;
-		private static string? s_previousDisplay;
-
 		[ClassInitialize]
-		public static void StartXvfb(TestContext _)
-		{
-			if (!File.Exists("/usr/bin/Xvfb") && !File.Exists("/usr/local/bin/Xvfb"))
-				return;
-
-			for (var display = 190; display < 230; display++)
-			{
-				if (File.Exists($"/tmp/.X11-unix/X{display}") || File.Exists($"/tmp/.X{display}-lock"))
-					continue;
-
-				var start = new ProcessStartInfo("Xvfb");
-				start.ArgumentList.Add($":{display}");
-				start.ArgumentList.Add("-nolisten");
-				start.ArgumentList.Add("tcp");
-				start.ArgumentList.Add("-screen");
-				start.ArgumentList.Add("0");
-				start.ArgumentList.Add("320x200x24");
-
-				s_xvfb = Process.Start(start);
-				for (var i = 0; i < 50 && !File.Exists($"/tmp/.X11-unix/X{display}"); i++)
-					Thread.Sleep(100);
-
-				if (!File.Exists($"/tmp/.X11-unix/X{display}"))
-				{
-					StopXvfb();
-					return;
-				}
-
-				s_previousDisplay = Environment.GetEnvironmentVariable("DISPLAY");
-				Environment.SetEnvironmentVariable("DISPLAY", $":{display}");
-				SetNativeEnv("DISPLAY", $":{display}", 1);
-				return;
-			}
-		}
+		public static void StartXvfb(TestContext _) => XvfbDisplay.Acquire();
 
 		[ClassCleanup]
-		public static void StopXvfb()
-		{
-			if (s_xvfb is null)
-				return;
-
-			Environment.SetEnvironmentVariable("DISPLAY", s_previousDisplay);
-			if (s_previousDisplay is null)
-				UnsetNativeEnv("DISPLAY");
-			else
-				SetNativeEnv("DISPLAY", s_previousDisplay, 1);
-			try
-			{
-				s_xvfb.Kill();
-				s_xvfb.WaitForExit(3000);
-			}
-			catch (InvalidOperationException)
-			{
-			}
-
-			s_xvfb.Dispose();
-			s_xvfb = null;
-		}
+		public static void StopXvfb() => XvfbDisplay.Release();
 
 		private static string Diagnose(LinuxClipboardService service)
-			=> $"clipboard set failed (DISPLAY={Environment.GetEnvironmentVariable("DISPLAY")}, available={service.IsAvailable}, xvfbExited={s_xvfb?.HasExited})";
+			=> $"clipboard set failed (DISPLAY={Environment.GetEnvironmentVariable("DISPLAY")}, available={service.IsAvailable}, xvfbExited={XvfbDisplay.Server?.HasExited})";
 
 		private static void RequireXvfb()
 		{
-			if (s_xvfb is null)
+			if (XvfbDisplay.Server is null)
 				Assert.Inconclusive("Xvfb is not installed");
 		}
 

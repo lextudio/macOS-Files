@@ -3,7 +3,6 @@
 
 using Files.Platform.Abstractions.Appearance;
 using Files.Platform.Linux.Windowing;
-using Files.Platform.Tests.Clipboard;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Runtime.InteropServices;
@@ -21,13 +20,12 @@ namespace Files.Platform.Tests.Windowing
 		[ClassInitialize]
 		public static void StartXvfb(TestContext context)
 		{
-			var previousDisplay = Environment.GetEnvironmentVariable("DISPLAY");
-			X11ClipboardIntegrationTests.StartXvfb(context);
-			_privateDisplay = Environment.GetEnvironmentVariable("DISPLAY") != previousDisplay;
+			XvfbDisplay.Acquire();
+			_privateDisplay = XvfbDisplay.Server is not null;
 		}
 
 		[ClassCleanup]
-		public static void StopXvfb() => X11ClipboardIntegrationTests.StopXvfb();
+		public static void StopXvfb() => XvfbDisplay.Release();
 
 		[TestMethod]
 		[DataRow("i3", "_NET_WM_NAME")]
