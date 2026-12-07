@@ -174,7 +174,7 @@ namespace Files.Platform.MacOS
 					Label: label ?? (isSystem ? "Macintosh HD" : Path.GetFileName(mount.TrimEnd('/'))),
 					FileSystem: fileSystem,
 					Size: size,
-					IsRemovable: drive.DriveType == DriveType.Removable,
+					IsRemovable: IsEjectableMount(mount),
 					IsOptical: drive.DriveType == DriveType.CDRom,
 					IsLoop: false,
 					IsSystem: isSystem,
@@ -228,6 +228,13 @@ namespace Files.Platform.MacOS
 				!mount.Contains("Backups.backupdb", StringComparison.Ordinal) &&
 				!Path.GetFileName(mount.TrimEnd('/')).StartsWith('.');
 		}
+
+		/// <summary>
+		/// Whether Finder offers to eject a volume: everything mounted under /Volumes (an external disk, a disk image,
+		/// a share), but not the boot volume. .NET reports most of these as fixed drives, so the drive type cannot tell.
+		/// </summary>
+		internal static bool IsEjectableMount(string mount)
+			=> mount.StartsWith("/Volumes/", StringComparison.Ordinal);
 
 		/// <summary>On macOS .NET returns the mount path from <c>VolumeLabel</c>, which is not a volume name.</summary>
 		internal static string? VolumeNameFromLabel(string? volumeLabel)

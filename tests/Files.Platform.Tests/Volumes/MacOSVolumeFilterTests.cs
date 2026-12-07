@@ -38,6 +38,14 @@ namespace Files.Platform.Tests.Volumes
 		}
 
 		[TestMethod]
+		public void EverythingUnderVolumesCanBeEjectedButNotTheBootVolume()
+		{
+			Assert.IsTrue(MacOSVolumeService.IsEjectableMount("/Volumes/USB Stick"));
+			Assert.IsTrue(MacOSVolumeService.IsEjectableMount("/Volumes/Disk Image"));
+			Assert.IsFalse(MacOSVolumeService.IsEjectableMount("/"));
+		}
+
+		[TestMethod]
 		public void VolumeNameIgnoresAMountPathReturnedAsLabel()
 		{
 			Assert.AreEqual("USB Stick", MacOSVolumeService.VolumeNameFromLabel("USB Stick"));
