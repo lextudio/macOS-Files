@@ -111,10 +111,13 @@
 
     <ItemGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)' And '$(FilesDesktopOS)' == 'macOS'">
         <ProjectReference Include="..\Files.Platform.MacOS\Files.Platform.MacOS.csproj" />
+        <PackageReference Include="LeXtudio.DevFlow.Agent.Uno" />
     </ItemGroup>
 
     <PropertyGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)' And '$(FilesDesktopOS)' == 'macOS'">
         <DefineConstants>$(DefineConstants);DESKTOP_MACOS</DefineConstants>
+        <!--  DevFlow's Core and Uno packages both ship the same CliclickSharp helper at publish time.  -->
+        <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
         <!--  Uno's Skia font/asset resolution is not trim-safe: trimming drops it and icon glyphs render as tofu.  -->
         <PublishTrimmed>false</PublishTrimmed>
     </PropertyGroup>

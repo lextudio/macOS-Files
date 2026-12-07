@@ -70,6 +70,10 @@ namespace Files.App
 				Logger.LogInformation("App launched (desktop).");
 
 				using var navigationTrace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.navigation-and-components", true);
+#if DESKTOP_MACOS
+				DevFlowHost.Start();
+#endif
+
 				// Command line (paths, --select, -t, -n) of this process; later launches arrive through ISingleInstanceService
 				var launchOptions = Files.App.Utils.CommandLine.DesktopCommandLine.Parse(Program.LaunchArguments, Environment.CurrentDirectory);
 				if (launchOptions.IsEmpty)
