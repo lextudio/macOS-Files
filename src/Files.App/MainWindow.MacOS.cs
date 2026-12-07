@@ -21,6 +21,7 @@ namespace Files.App
 		private MacOSWindowChrome? _macChrome;
 		private string? _macWindowTitle;
 		private bool _macAppearanceHooked;
+		private bool _macCloseHooked;
 
 		/// <inheritdoc cref="MainWindow.Linux.cs"/>
 		public bool UseClientSideDecorations => OperatingSystem.IsMacOS() &&
@@ -50,7 +51,28 @@ namespace Files.App
 				_macAppearanceHooked = true;
 				root.ActualThemeChanged += (_, _) => ApplyMacOSAppearance();
 			}
+			if (!_macCloseHooked)
+			{
+				_macCloseHooked = true;
+				AppWindow.Closing += OnMacAppWindowClosing;
+			}
 			ChromeChanged?.Invoke(this, EventArgs.Empty);
+		}
+
+		/// <summary>
+		/// The red button and Cmd+W minimise the window instead of closing it, which would quit the app. Quitting
+		/// (Cmd+Q, the Dock or the app menu) ends the application without asking the window, so it still quits.
+		/// </summary>
+		private void OnMacAppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
+		{
+			if (AppWindow.Presenter is not OverlappedPresenter presenter ||
+				!MacOSWindowChrome.MinimisesOnClose(MainPageViewModel.AppInstances.Count, _macChrome?.IsFullScreen == true))
+			{
+				return;
+			}
+
+			args.Cancel = true;
+			presenter.Minimize();
 		}
 
 		/// <summary>
