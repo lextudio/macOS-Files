@@ -23,8 +23,9 @@ namespace Files.App.Actions
 		public override RichGlyph Glyph
 			=> new("\uEE3F");
 
+		// macOS gives applications no way to set the lock screen picture.
 		public override bool IsExecutable =>
-			(OperatingSystem.IsWindows() || IsWallpaperPortalAvailable) &&
+			(OperatingSystem.IsWindows() || (IsWallpaperPortalAvailable && !OperatingSystem.IsMacOS())) &&
 			base.IsExecutable &&
 			ContentPageContext.SelectedItem is not null;
 
