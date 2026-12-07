@@ -214,30 +214,27 @@ namespace Files.App.Data.Items
 		FrameworkElement? ISidebarItemPresentationModel.IconElement => IconElement;
 
 		public FrameworkElement? ItemDecorator
+			=> IsTimeMachineDestination ? CreateBackupDecorator() : IsRemovable ? CreateEjectDecorator() : null;
+
+		[DynamicWindowsRuntimeCast(typeof(Style))]
+		private FrameworkElement CreateEjectDecorator()
 		{
-			[DynamicWindowsRuntimeCast(typeof(Style))]
-			get
+			var itemDecorator = new Button()
 			{
-				if (!IsRemovable)
-					return null; // Non-removable items don't need the eject button
-
-				var itemDecorator = new Button()
+				Style = Application.Current.Resources["SidebarEjectButtonStyle"] as Style,
+				Content = new ThemedIcon()
 				{
-					Style = Application.Current.Resources["SidebarEjectButtonStyle"] as Style,
-					Content = new ThemedIcon()
-					{
-						Style = Application.Current.Resources["App.ThemedIcons.Actions.Eject.12"] as Style,
-						Height = 12,
-						Width = 12
-					}
-				};
+					Style = Application.Current.Resources["App.ThemedIcons.Actions.Eject.12"] as Style,
+					Height = 12,
+					Width = 12
+				}
+			};
 
-				ToolTipService.SetToolTip(itemDecorator, Strings.Eject.GetLocalizedResource());
+			ToolTipService.SetToolTip(itemDecorator, Strings.Eject.GetLocalizedResource());
 
-				itemDecorator.Click += ItemDecorator_Click;
+			itemDecorator.Click += ItemDecorator_Click;
 
-				return itemDecorator;
-			}
+			return itemDecorator;
 		}
 
 		private void ItemDecorator_Click(object sender, RoutedEventArgs e)
