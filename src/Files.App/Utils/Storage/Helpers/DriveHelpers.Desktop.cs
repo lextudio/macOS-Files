@@ -254,11 +254,19 @@ namespace Files.App.Utils.Storage
 			return locations.GetMounts().FirstOrDefault(m => path == m.Path || path.StartsWith(m.Path + "/", StringComparison.Ordinal));
 		}
 
+		private static readonly InFlightOpenGate ejectGate = new();
+
 		/// <summary>
 		/// Safely removes a device: unmounts and ejects UDisks2 volumes, disconnects GVfs mounts (MTP, network).
 		/// </summary>
 		public static async void EjectDeviceAsync(string path)
 		{
+			// A double click on an eject button would start a second eject of the same device, which fails once the
+			// first one has unmounted it and shows an error.
+			using var lease = string.IsNullOrEmpty(path) ? null : ejectGate.TryEnter(path);
+			if (lease is null)
+				return;
+
 			try
 			{
 				if (await FindVolumeAsync(path) is { } volume && VolumeService is { } volumes)
