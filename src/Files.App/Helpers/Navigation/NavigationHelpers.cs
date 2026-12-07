@@ -286,6 +286,12 @@ namespace Files.App.Helpers
 				if (!OperatingSystem.IsWindows())
 					iconSource = new FontIconSource { Glyph = "\uE74D" };
 			}
+			else if (Constants.UserEnvironmentPaths.GetSpecialDisplayName(currentPath.TrimEnd('/')) is { } specialName)
+			{
+				// iCloud Drive on macOS: the folder's real name is com~apple~CloudDocs
+				tabLocationHeader = specialName;
+				iconSource = new FontIconSource { Glyph = "\uE753" };
+			}
 			else if (currentPath.Equals(Constants.UserEnvironmentPaths.MyComputerPath, StringComparison.OrdinalIgnoreCase))
 				tabLocationHeader = Strings.ThisPC.GetLocalizedResource();
 			else if (currentPath.Equals(Constants.UserEnvironmentPaths.NetworkFolderPath, StringComparison.OrdinalIgnoreCase))
