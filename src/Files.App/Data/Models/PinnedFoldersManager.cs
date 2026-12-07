@@ -141,6 +141,52 @@ namespace Files.App.Data.Models
 			return null;
 		}
 
+#if DESKTOP_MACOS
+		private volatile bool isWindowActive = true;
+
+		/// <summary>
+		/// Redraws Finder's sidebar icons of the pinned folders for an active or an inactive window: accent
+		/// coloured in the active one, grey otherwise. Other icons are left alone.
+		/// </summary>
+		public async Task SetWindowActiveAsync(bool active)
+		{
+			if (isWindowActive == active)
+				return;
+			isWindowActive = active;
+
+			try
+			{
+				var size = Files.Platform.MacOS.MacOSSidebarAppearance.IconPixelSize;
+				foreach (var item in PinnedFolderItems)
+				{
+					if (item is not LocationItem { Path: { Length: > 0 } path } locationItem)
+						continue;
+
+					var data = await Task.Run(() => Files.Platform.MacOS.MacOSSidebarIcons.Render(path, size, active));
+
+					// The window changed again while this pass ran: the newer pass draws the icons
+					if (isWindowActive != active)
+						return;
+					if (data is null)
+						continue;
+
+					await MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(async () =>
+					{
+						if (await data.ToBitmapAsync() is not { } bitmapImage || isWindowActive != active)
+							return;
+
+						locationItem.IconData = data;
+						locationItem.Icon = bitmapImage;
+					});
+				}
+			}
+			catch (Exception ex)
+			{
+				App.Logger.LogWarning(ex, "Error redrawing the pinned folder icons");
+			}
+		}
+#endif
+
 		private async Task LoadIconForLocationItemAsync(LocationItem locationItem, string path, bool isFolder = true)
 		{
 			try
@@ -149,7 +195,15 @@ namespace Files.App.Data.Models
 #if DESKTOP_MACOS
 				// Use Finder's sidebar icons for the well-known folders (Desktop, Downloads, Applications, ...).
 				// Off the caller's thread: the first call spawns `defaults` and every call tints with Skia.
-				result = await Task.Run(() => Files.Platform.MacOS.MacOSSidebarIcons.Render(path, Files.Platform.MacOS.MacOSSidebarAppearance.IconPixelSize));
+				// Rendered again when the window changed meanwhile: this item may not be in the list yet for
+				// SetWindowActiveAsync to redraw it.
+				bool windowActive;
+				do
+				{
+					windowActive = isWindowActive;
+					result = await Task.Run(() => Files.Platform.MacOS.MacOSSidebarIcons.Render(path, Files.Platform.MacOS.MacOSSidebarAppearance.IconPixelSize, windowActive));
+				}
+				while (result is not null && windowActive != isWindowActive);
 #endif
 				result ??= await FileThumbnailHelper.GetIconAsync(
 					path,

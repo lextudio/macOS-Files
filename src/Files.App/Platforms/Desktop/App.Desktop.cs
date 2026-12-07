@@ -142,6 +142,10 @@ namespace Files.App
 			var isActive = args.WindowActivationState != Windows.UI.Core.CoreWindowActivationState.Deactivated;
 
 			ActiveSessionTracker.OnActivationChanged(isActive);
+#if DESKTOP_MACOS
+			// Finder greys its sidebar icons while its window is not the active one
+			_ = QuickAccessManager?.Model.SetWindowActiveAsync(isActive);
+#endif
 
 			if (isActive)
 				AppModel.IsMainWindowClosed = false;

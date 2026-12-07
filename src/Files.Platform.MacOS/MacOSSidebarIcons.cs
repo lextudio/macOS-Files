@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using System;
+using System.Collections.Concurrent;
 using System.IO;
 using SkiaSharp;
 
@@ -13,7 +14,8 @@ namespace Files.Platform.MacOS
 	/// </summary>
 	/// <remarks>
 	/// These glyphs are monochrome template images: rasterized as-is they come out black. Finder and
-	/// System Settings draw them tinted, so they are recoloured with the system accent colour here.
+	/// System Settings draw them tinted, so they are recoloured here: with the system accent colour in the
+	/// active window and with grey in an inactive one, as Finder does.
 	/// </remarks>
 	public static class MacOSSidebarIcons
 	{
@@ -34,22 +36,40 @@ namespace Files.Platform.MacOS
 			("Public", "SidebarGenericFolder.icns"),
 		];
 
+		// The colour of the glyphs in a window that is not the active one.
+		private static readonly SKColor InactiveTint = new(0x80, 0x80, 0x80);
+
 		// Reading the accent colour spawns `defaults`, so it is read once per process rather than per icon.
 		private static readonly Lazy<SKColor> Accent = new(ReadAccentColor);
 
+		// The window changes between active and inactive often, and each change redraws every icon.
+		private static readonly ConcurrentDictionary<(string Icon, int PixelSize, bool WindowActive), byte[]> Rendered = new();
+
 		/// <summary>Returns Finder's sidebar icon (as PNG) for a well-known path, or <see langword="null"/>.</summary>
-		public static byte[]? Render(string path, int pixelSize)
+		/// <param name="path">The folder the icon is for.</param>
+		/// <param name="pixelSize">The icon's width and height.</param>
+		/// <param name="windowActive">Whether the icon is drawn in the active window.</param>
+		public static byte[]? Render(string path, int pixelSize, bool windowActive = true)
 		{
 			var icon = IconFileFor(path);
-			return icon is null ? null : RenderCoreTypesIcon(icon, pixelSize);
+			if (icon is null)
+				return null;
+
+			var key = (icon, pixelSize, windowActive);
+			if (Rendered.TryGetValue(key, out var rendered))
+				return rendered;
+
+			// A failed read is not kept, so the next request tries again
+			rendered = Recolor(MacOSFileIcon.ExtractImageFile(Resources + icon, pixelSize), TintFor(windowActive, Accent.Value));
+			return rendered is null ? null : Rendered.GetOrAdd(key, rendered);
 		}
 
-		/// <summary>Returns a CoreTypes icon file (for example <c>TrashIcon.icns</c>) as PNG, or <see langword="null"/>.</summary>
-		private static byte[]? RenderCoreTypesIcon(string iconFile, int pixelSize)
-			=> Tint(MacOSFileIcon.ExtractImageFile(Resources + iconFile, pixelSize));
+		/// <summary>Returns the glyph colour: the accent colour in the active window, grey in an inactive one.</summary>
+		internal static SKColor TintFor(bool windowActive, SKColor accent)
+			=> windowActive ? accent : InactiveTint;
 
-		/// <summary>Recolours a monochrome template icon with the system accent colour.</summary>
-		private static byte[]? Tint(byte[]? png)
+		/// <summary>Recolours a monochrome template icon, keeping its shape (the alpha channel).</summary>
+		internal static byte[]? Recolor(byte[]? png, SKColor color)
 		{
 			if (png is null)
 				return png;
@@ -63,8 +83,8 @@ namespace Files.Platform.MacOS
 			{
 				canvas.DrawBitmap(source, 0, 0);
 
-				// SrcIn keeps the glyph's alpha and replaces its colour with the accent colour.
-				using var paint = new SKPaint { Color = Accent.Value, BlendMode = SKBlendMode.SrcIn };
+				// SrcIn keeps the glyph's alpha and replaces its colour.
+				using var paint = new SKPaint { Color = color, BlendMode = SKBlendMode.SrcIn };
 				canvas.DrawRect(new SKRect(0, 0, source.Width, source.Height), paint);
 			}
 
