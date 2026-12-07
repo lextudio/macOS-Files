@@ -41,6 +41,7 @@ namespace Files.Platform.MacOS
 			services.AddSingleton<Files.Platform.Abstractions.FileChooser.IFileChooserService, MacOSFileChooserService>();
 			services.AddSingleton<Files.Platform.Abstractions.Recent.IRecentFilesStore>(sp => new MacOSRecentFilesStore(sp.GetRequiredService<IAppDataPaths>()));
 			services.AddSingleton<Files.Platform.Abstractions.Fonts.IFontInstallService, MacOSFontInstallService>();
+			services.AddSingleton<Files.Platform.Abstractions.Notifications.INotificationService, MacOSNotificationService>();
 			services.AddSingleton<Files.Platform.Abstractions.Icons.IIconThemeProvider, MacOSIconThemeProvider>();
 			services.AddSingleton<Files.Platform.Abstractions.Instance.ISingleInstanceService, MacOSSingleInstanceService>();
 
