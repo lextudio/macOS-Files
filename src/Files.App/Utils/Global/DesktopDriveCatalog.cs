@@ -140,6 +140,24 @@ namespace Files.App.Utils
 					label = System.IO.Path.GetFileName(mount.MountPoint.TrimEnd('/'));
 
 				var item = await DriveItem.CreateFromPropertiesAsync(res.Result!, volume?.Id ?? mount.MountPoint, label, info.Type);
+
+#if DESKTOP_MACOS
+				// A Time Machine destination gets the Time Machine icon and shows the backup progress.
+				// Destinations are mounted under /Volumes, so the boot volume needs no tmutil call.
+				if (mount.MountPoint != "/" && Files.Platform.MacOS.MacOSTimeMachine.GetDestinationMountPoints().Contains(mount.MountPoint))
+				{
+					var timeMachineIcon = Files.Platform.MacOS.MacOSFileIcon.ExtractImageFile(
+						"/System/Library/CoreServices/CoreTypes.bundle/Contents/Resources/SidebarTimeMachine.icns",
+						(int)Constants.ShellIconSizes.Small);
+					if (timeMachineIcon is not null)
+						item.IconData = timeMachineIcon;
+
+					var status = Files.Platform.MacOS.MacOSTimeMachine.GetStatus();
+					item.AttachTimeMachine(mount.MountPoint);
+					item.ApplyBackupStatus(status.Running && status.MountPoint == mount.MountPoint, status.Percent);
+				}
+#endif
+
 				if (item.MenuOptions is { } options)
 					options.ShowUnmountDevice = volume is { IsRemovable: true };
 
