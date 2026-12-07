@@ -1,0 +1,189 @@
+# Copyright (c) Files Community
+# Licensed under the MIT License.
+
+# Headless select-all benchmark for the Linux desktop app (workflow_dispatch only).
+# Measures the traced `select-all` scope on a 10,003-item folder on a private Xvfb
+# display, following docs/linux-port/investigations/select-all-10k.md. Runner numbers
+# are not directly comparable with the local (Ryzen 7 5800X) cohort in the docs.
+
+name: Select-all benchmark (Linux, headless)
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches:
+      - 'bench/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: select-all-benchmark
+  cancel-in-progress: false
+
+jobs:
+
+  benchmark-select-all:
+
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+
+    - name: Checkout the repository
+      uses: actions/checkout@v6
+
+    - name: Install headless benchmark dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends xvfb xauth x11-utils x11-xkb-utils xkb-data libx11-6 libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 libegl1 libfontconfig1 fonts-dejavu-core ffmpeg dbus xdotool libgl1 libgl1-mesa-dri
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v5
+      with:
+        global-json-file: global.json
+
+    - name: Check Uno package downloader (offline)
+      run: python3 build/tests/test-fetch-uno-wayland.py
+
+    - name: Fetch verified Uno Wayland packages
+      run: build/fetch-uno-wayland.sh
+
+    - name: Cache NuGet packages
+      uses: actions/cache@v4
+      with:
+        path: ~/.nuget/packages
+        key: ${{ runner.os }}-nuget-bench-${{ hashFiles('**/Directory.Packages.props', 'Directory.Build.props', 'nuget.wayland.config', 'build/uno-wayland-packages.sha256') }}
+        restore-keys: |
+          ${{ runner.os }}-nuget-
+
+    - name: Build Files.App (Debug desktop)
+      run: dotnet build src/Files.App/Files.App.csproj -f net10.0-desktop -m:1 /nodeReuse:false
+
+    - name: Seed fixture and run the benchmark
+      run: |
+        mkdir -p /tmp/lf-bench/tools
+        cat > /tmp/lf-bench/tools/seed.sh <<'SEED'
+        #!/bin/sh
+        h="$1/Documents"
+        mkdir -p "$h"
+        i=1
+        while [ "$i" -le 10000 ]; do
+          : >"$h/bench-$(printf '%05d' "$i").txt"
+          i=$((i + 1))
+        done
+        SEED
+        chmod +x /tmp/lf-bench/tools/seed.sh
+        # Navigation to the seeded Documents folder, Details layout, one cold Ctrl+A,
+        # then nine warm clear-and-reselect cycles through the Details header checkbox.
+        cat > /tmp/lf-bench/tools/actions.txt <<'ACTIONS'
+        key ctrl+l
+        sleep 1
+        type /tmp/lf-bench/out/home/Documents
+        sleep 0.5
+        key Return
+        sleep 25
+        key ctrl+shift+1
+        sleep 6
+        focus
+        mousemove 800 300 click 1
+        sleep 3
+        key ctrl+a
+        sleep 8
+        shot cold-selected
+        mousemove 291 170 click 1
+        sleep 4
+        mousemove 291 170 click 1
+        sleep 8
+        shot warm-cycle1-selected
+        mousemove 291 170 click 1
+        sleep 4
+        mousemove 291 170 click 1
+        sleep 8
+        mousemove 291 170 click 1
+        sleep 4
+        mousemove 291 170 click 1
+        sleep 8
+        mousemove 291 170 click 1
+        sleep 4
+        mousemove 291 170 click 1
+        sleep 8
+        mousemove 291 170 click 1
+        sleep 4
+        mousemove 291 170 click 1
+        sleep 8
+        mousemove 291 170 click 1
+        sleep 4
+        mousemove 291 170 click 1
+        sleep 8
+        mousemove 291 170 click 1
+        sleep 4
+        mousemove 291 170 click 1
+        sleep 8
+        mousemove 291 170 click 1
+        sleep 4
+        mousemove 291 170 click 1
+        sleep 8
+        mousemove 291 170 click 1
+        sleep 4
+        mousemove 291 170 click 1
+        sleep 8
+        sleep 8
+        shot final
+        ACTIONS
+        # YAML strips the heredoc indentation; verify the file came out intact.
+        sed -i 's/^        //' /tmp/lf-bench/tools/actions.txt
+        sed -i 's/^        //' /tmp/lf-bench/tools/seed.sh
+        echo "mousemove lines: $(grep -c '^mousemove' /tmp/lf-bench/tools/actions.txt) (expect 19)"
+        [ "$(grep -c '^mousemove' /tmp/lf-bench/tools/actions.txt)" = "19" ] || { echo '::error::actions.txt corrupted'; head -30 /tmp/lf-bench/tools/actions.txt | cat -A; exit 1; }
+        # Ubuntu's ffmpeg reads a byte from inherited stdin (the actions file) when it runs
+        # in the harness's shot() (no -nostdin), swallowing the first character of the next
+        # action line. The measured app is untouched; this only fixes the harness's ffmpeg
+        # invocation for this runner.
+        sed -i 's/ffmpeg -loglevel error/ffmpeg -nostdin -loglevel error/' scripts/linux/headless-run.sh
+        grep -n "ffmpeg -nostdin" scripts/linux/headless-run.sh
+        FILES_TRACE=1 FILES_SANDBOX_SEED=/tmp/lf-bench/tools/seed.sh \
+          nice -n 19 scripts/linux/headless-run.sh -s 12 \
+          -o /tmp/lf-bench/out -a /tmp/lf-bench/tools/actions.txt
+
+    - name: Summarise trace records
+      run: |
+        python3 - <<'PY'
+        import re, statistics
+        pat = re.compile(r"\[files-trace\] id=(\d+) parent=(-?\d+) operation=(\S+) ms=([0-9.]+) thread=(\d+) ui=(\S+) outcome=(\S+)")
+        ops = ("select-all", "select-all.control-mutation", "invert-selection", "clear-selection")
+        recs = []
+        with open("/tmp/lf-bench/out/app.log", errors="replace") as f:
+            for line in f:
+                m = pat.search(line)
+                if m:
+                    recs.append({"operation": m[3], "ms": float(m[4]), "ui": m[6], "outcome": m[7]})
+        print(f"::notice::Select-all benchmark on {len(recs)} trace records (10,003 items, Details, Xvfb)")
+        for op in ops:
+            hits = [r for r in recs if r["operation"] == op]
+            if not hits:
+                print(f"{op}: NO RECORDS")
+                continue
+            warm = hits[1:]
+            line = f"{op}: n={len(hits)} cold={hits[0]['ms']:.1f} ms"
+            if warm:
+                vals = [r["ms"] for r in warm]
+                line += f" | warm n={len(warm)} min={min(vals):.1f} median={statistics.median(vals):.1f} max={max(vals):.1f}"
+            bad = [r for r in hits if r["outcome"] != "completed-or-unwound"]
+            if bad:
+                line += f" | WARNING {len(bad)} records with unexpected outcome"
+            print(line)
+        with open("/tmp/lf-bench/out/summary.txt", "w") as f:
+            f.write("\n".join(f"{r['operation']} {r['ms']}" for r in recs) + "\n")
+        PY
+
+    - name: Upload benchmark evidence
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: select-all-benchmark
+        path: |
+          /tmp/lf-bench/out/app.log
+          /tmp/lf-bench/out/summary.txt
+          /tmp/lf-bench/out/*.png
+        if-no-files-found: warn
