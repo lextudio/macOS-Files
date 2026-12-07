@@ -52,47 +52,5 @@ namespace Files.Platform.MacOS.Native
 
 		[LibraryImport(LibSystem, SetLastError = true)]
 		public static partial int poll(PollFd* fds, uint nfds, int timeout);
-
-		private const string SystemConfiguration = "/System/Library/Frameworks/SystemConfiguration.framework/SystemConfiguration";
-		private const string CoreFoundation = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
-		private const uint CFStringEncodingUTF8 = 0x08000100;
-
-		[LibraryImport(SystemConfiguration)]
-		private static partial nint SCDynamicStoreCopyLocalHostName(nint store);
-
-		[LibraryImport(CoreFoundation)]
-		[return: MarshalAs(UnmanagedType.U1)]
-		private static partial bool CFStringGetCString(nint theString, byte* buffer, nint bufferSize, uint encoding);
-
-		[LibraryImport(CoreFoundation)]
-		private static partial void CFRelease(nint cf);
-
-		/// <summary>
-		/// The name this Mac uses on Bonjour (System Settings > General > Sharing > Local hostname, without ".local"),
-		/// or null when it cannot be read.
-		/// </summary>
-		public static string? GetLocalHostName()
-		{
-			try
-			{
-				var name = SCDynamicStoreCopyLocalHostName(0);
-				if (name == 0)
-					return null;
-
-				try
-				{
-					var buffer = stackalloc byte[256];
-					return CFStringGetCString(name, buffer, 256, CFStringEncodingUTF8) ? Marshal.PtrToStringUTF8((nint)buffer) : null;
-				}
-				finally
-				{
-					CFRelease(name);
-				}
-			}
-			catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
-			{
-				return null;
-			}
-		}
 	}
 }
