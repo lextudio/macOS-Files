@@ -8,8 +8,8 @@ using System.Threading;
 namespace Files.App.Helpers
 {
 	/// <summary>
-	/// Lets one open of a given target run at a time. A double click can raise the open command twice before the first
-	/// navigation finishes, which would push the same location onto the back stack twice.
+	/// Lets one operation on a given target run at a time. A double click can raise a command twice before the first
+	/// run finishes: an open would push the same location onto the back stack twice, an eject would eject twice.
 	/// </summary>
 	internal sealed class InFlightOpenGate
 	{
