@@ -1053,10 +1053,21 @@ namespace Files.App.ViewModels
 
 			// filterDebounceCS is disposed on the next update, so the continuation must not register on its token.
 			_ = Task.Delay(250, token)
-				.ContinueWith(_ => ApplyFilesAndFoldersChangesAsync(), CancellationToken.None,
+				.ContinueWith(_ => ApplyDebouncedFilterChangesAsync(), CancellationToken.None,
 					TaskContinuationOptions.OnlyOnRanToCompletion,
 					TaskScheduler.Default)
 				.Unwrap();
+		}
+
+		// One debounced filter apply: the diff computation plus the UI publish. The scope is zero-cost when FILES_TRACE
+		// is off, like the sort-change scope. Filter changes use a raised change limit so a keystroke that matches or
+		// unmatches a moderate number of items is published through per-item remove/insert notifications — the filter
+		// keeps the surviving items in order, so the incremental path applies — instead of a Reset that re-realizes
+		// the whole viewport on every keystroke.
+		private async Task ApplyDebouncedFilterChangesAsync()
+		{
+			using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("filter-change");
+			await ApplyFilesAndFoldersChangesAsync(FilterIncrementalMaxChanges);
 		}
 
 

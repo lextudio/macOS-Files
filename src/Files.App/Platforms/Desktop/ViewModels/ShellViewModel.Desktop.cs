@@ -47,6 +47,13 @@ namespace Files.App.ViewModels
 		// the first 10k items incremental while pushing larger batches to the Reset
 		private const int FlushIncrementalMaxChanges = 1024;
 
+		// Same trade-off for filter changes: a keystroke that adds or removes up to this many items is published through
+		// per-item notifications, which keep the surviving rows (and their selection and scroll position) alive, and a
+		// wider change still falls back to the Reset. Filtered-out items are scattered removals and a cleared filter
+		// re-inserts almost the whole listing, so the cap stays where per-item publishing measured no slower than the
+		// Reset (filter-10k benchmark); see also FlushIncrementalMaxChanges for the folder-open flushes
+		private const int FilterIncrementalMaxChanges = 1024;
+
 		// The listed location as a storable; set for archive folders, which have no WinRT equivalent
 		private StorableWithPath? currentStorable;
 

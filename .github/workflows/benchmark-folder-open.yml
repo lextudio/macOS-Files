@@ -10,7 +10,12 @@
 name: Folder and startup benchmarks (Linux, headless)
 
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      benchmarks:
+        description: 'Comma-separated subset of benchmarks to run (default: all)'
+        required: false
+        default: ''
   push:
     branches:
       - 'bench/**'
@@ -24,14 +29,39 @@ concurrency:
 
 jobs:
 
+  # workflow_dispatch may name a subset (e.g. only filter-10k while tuning it); pushes to bench/** always run all
+  plan:
+
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.pick.outputs.matrix }}
+
+    steps:
+
+    - id: pick
+      name: Pick the benchmarks to run
+      env:
+        BENCHMARKS_INPUT: ${{ inputs.benchmarks }}
+      run: |
+        all='["folder-open-10k", "folder-open-100k", "sort-change-10k", "filter-10k", "startup"]'
+        if [ -n "$BENCHMARKS_INPUT" ]; then
+          matrix=$(python3 -c 'import json, sys; print(json.dumps([b.strip() for b in sys.argv[1].split(",") if b.strip()]))' "$BENCHMARKS_INPUT")
+        else
+          matrix=$all
+        fi
+        echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
   benchmark:
+
+    needs: plan
 
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        benchmark: [folder-open-10k, folder-open-100k, sort-change-10k, startup]
+        benchmark: ${{ fromJSON(needs.plan.outputs.matrix) }}
 
     steps:
 

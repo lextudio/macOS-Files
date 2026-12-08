@@ -1,11 +1,12 @@
-# Folder-open, sort-change and startup benchmarks (headless, CI)
+# Folder-open, sort-change, filter and startup benchmarks (headless, CI)
 
-BaselineCI benchmarks for the folder-opening, sorting and startup work: seed a folder, navigate or
+BaselineCI benchmarks for the folder-opening, sorting, filtering and startup work: seed a folder, navigate or
 click, and measure frames and trace scopes on a private Xvfb display. The harness is
 `scripts/linux/benchmark-folder-open.py`; it delegates all app, input and capture work to
 `scripts/linux/headless-run.sh`, like `benchmark-grouped.py`. The workflow is
-`benchmark-folder-open.yml` (`workflow_dispatch`, plus `push` on `bench/**`), one matrix job per
-benchmark, min/median/max in the job summary.
+`benchmark-folder-open.yml` (`workflow_dispatch` with an optional comma-separated `benchmarks`
+subset, plus `push` on `bench/**`, which always runs all of them), one matrix job per benchmark,
+min/median/max in the job summary.
 
 ## Method
 
@@ -28,13 +29,23 @@ benchmark, min/median/max in the job summary.
   when `FILES_TRACE` is off) covers the whole sort; the frame watch covers the settled repaint
   after each of three Details header clicks (option → Date modified, option → Name, direction
   toggle on Name).
+- Filter: `Ctrl+Shift+F` shows the filter header and focuses its text box, so no mouse input is
+  needed; four debounced filter applies on the 10k folder are measured to the settled repaint —
+  typing `file-00` (10,000 → ~1,000 items), appending `0` twice (`file-000`, ~100 items, then
+  `file-0000`, ~10 items) and clearing the box (back to 10,000) — each stage's keystrokes land
+  inside the 250 ms filter debounce, so a stage is exactly one apply. The traced `filter-change`
+  scope (around `ShellViewModel.ApplyDebouncedFilterChangesAsync`, zero-cost when `FILES_TRACE` is
+  off) covers the diff computation plus the UI publish. The stage frames are hashed below the
+  filter header (the focused text box's caret blinks forever, so a whole-frame hash never
+  settles); the status bar sits at the window bottom in both layouts, so the count check reuses
+  the unshifted crop and verifies the filtered item count after each stage.
 - Trace records: `FILES_TRACE=1` `app.log`, summarised per operation like the select-all workflow
   (`folder-enumeration`, `folder-enumeration-batch`, `sort-change`, `startup.*`).
 
 Runs per benchmark: folder-open-10k 3 runs × 3 navigations, folder-open-100k 2 runs × 2, sort
-2 runs × 3 clicks, startup 3 runs. Runner hardware (ubuntu-24.04, software rendering, `nice -n 19`,
-Debug/JIT) differs from the local cohorts in `ui-slowness.md`; compare runs against each other,
-not against local numbers.
+2 runs × 3 clicks, filter-10k 3 runs × 4 stages, startup 3 runs. Runner hardware (ubuntu-24.04,
+software rendering, `nice -n 19`, Debug/JIT) differs from the local cohorts in `ui-slowness.md`;
+compare runs against each other, not against local numbers.
 
 ## Run locally
 
