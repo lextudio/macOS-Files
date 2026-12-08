@@ -23,6 +23,31 @@ namespace Files.Platform.Tests.Windowing
 		}
 
 		[TestMethod]
+		public void AWindowWithTabsIsMinimisedInsteadOfClosed()
+		{
+			Assert.IsTrue(MacOSWindowChrome.MinimisesOnClose(openTabs: 1, fullScreen: false));
+			Assert.IsTrue(MacOSWindowChrome.MinimisesOnClose(openTabs: 5, fullScreen: false));
+		}
+
+		[TestMethod]
+		public void AWindowWithoutTabsCloses()
+			=> Assert.IsFalse(MacOSWindowChrome.MinimisesOnClose(openTabs: 0, fullScreen: false), "Closing the last tab closes the window.");
+
+		[TestMethod]
+		public void AFullScreenWindowCloses()
+			=> Assert.IsFalse(MacOSWindowChrome.MinimisesOnClose(openTabs: 3, fullScreen: true), "AppKit does not minimise a full screen window.");
+
+		[TestMethod]
+		public void FullScreenIsReadFromTheStyleMask()
+		{
+			const ulong FullScreen = 1UL << 14;
+
+			Assert.IsFalse(MacOSWindowChrome.IsFullScreenStyle(Standard));
+			Assert.IsFalse(MacOSWindowChrome.IsFullScreenStyle(Standard | FullSizeContentView));
+			Assert.IsTrue(MacOSWindowChrome.IsFullScreenStyle(Standard | FullSizeContentView | FullScreen));
+		}
+
+		[TestMethod]
 		public void TryCreateWithoutAWindowReturnsNull()
 		{
 			// The test host has no NSApplication window, so there is nothing to extend.

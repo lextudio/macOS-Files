@@ -14,6 +14,7 @@ namespace Files.Platform.MacOS
 	/// </summary>
 	public sealed class MacOSWindowChrome : IDisposable
 	{
+		private const ulong NSWindowStyleMaskFullScreen = 1UL << 14;
 		private const ulong NSWindowStyleMaskFullSizeContentView = 1UL << 15;
 		private const long NSWindowTitleHidden = 1;
 		private const string NSAppearanceNameAqua = "NSAppearanceNameAqua";
@@ -62,6 +63,21 @@ namespace Files.Platform.MacOS
 		/// <summary>Returns <paramref name="style"/> with the full-size content view flag set or cleared, other flags kept.</summary>
 		internal static ulong StyleMask(ulong style, bool extend)
 			=> extend ? style | NSWindowStyleMaskFullSizeContentView : style & ~NSWindowStyleMaskFullSizeContentView;
+
+		/// <summary>Gets whether the window is in macOS full screen, where AppKit refuses to minimise it.</summary>
+		public bool IsFullScreen
+			=> _window != IntPtr.Zero && IsFullScreenStyle((ulong)MacOSObjC.MsgUInt(_window, MacOSObjC.Sel("styleMask")));
+
+		internal static bool IsFullScreenStyle(ulong style)
+			=> (style & NSWindowStyleMaskFullScreen) != 0;
+
+		/// <summary>
+		/// Returns whether a request to close the window minimises it instead, so that the red button or Cmd+W
+		/// does not quit the app by accident. A window with no tabs left has nothing to come back to, and a
+		/// full screen window cannot be minimised: both close.
+		/// </summary>
+		public static bool MinimisesOnClose(int openTabs, bool fullScreen)
+			=> openTabs > 0 && !fullScreen;
 
 		/// <summary>Forwards the window title to the native window.</summary>
 		public void SetTitle(string title)
