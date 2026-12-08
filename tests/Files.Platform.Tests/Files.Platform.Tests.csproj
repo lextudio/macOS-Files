@@ -48,6 +48,7 @@
         <Compile Include="../../src/Files.App.Storage/Storables/Routes/*.cs" LinkBase="Storables/Routes" />
         <Compile Include="../../src/Files.App.Storage/Ftp/FtpUrl.cs;../../src/Files.App.Storage/Ftp/FtpManager.cs;../../src/Files.App.Storage/Ftp/FtpStorableRoute.cs;../../src/Files.App.Storage/Ftp/FtpClientFactory.cs" LinkBase="Storables/Ftp" />
         <Compile Include="../../src/Files.App/Data/Enums/FilesystemItemType.cs" Link="Storables/FilesystemItemType.cs" />
+        <Compile Include="../../src/Files.App/Utils/Storage/Helpers/FileTypesHelper.cs" Link="Mime/FileTypesHelper.cs" />
         <Compile Include="../../src/Files.App/Utils/Storage/Helpers/IStorageItemWithPath.cs" Link="Storables/IStorageItemWithPath.cs" />
         <Compile Include="../../src/Files.App/Utils/Storage/Helpers/StorableWithPath.cs" Link="Storables/StorableWithPath.cs" />
     </ItemGroup>
