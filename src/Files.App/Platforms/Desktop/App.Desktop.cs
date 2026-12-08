@@ -34,6 +34,8 @@ namespace Files.App
 			// Constructed on the UI thread: the ctor subscribes the UI-thread-only Clipboard.ContentChanged
 			AppModel = new AppModel();
 
+			StartupMilestone.Log("onlaunched-enter");
+
 			ActivateAsync().ContinueWith(
 				t => Console.Error.WriteLine($"[Files] Startup failed: {t.Exception?.GetBaseException()}"),
 				TaskContinuationOptions.OnlyOnFaulted);
@@ -60,14 +62,18 @@ namespace Files.App
 				});
 
 				// TODO: Replace with DI
-				QuickAccessManager = Ioc.Default.GetRequiredService<QuickAccessManager>();
-				HistoryWrapper = Ioc.Default.GetRequiredService<StorageHistoryWrapper>();
-				FileTagsManager = Ioc.Default.GetRequiredService<FileTagsManager>();
-				LibraryManager = Ioc.Default.GetRequiredService<LibraryManager>();
-				Logger = Ioc.Default.GetRequiredService<ILogger<App>>();
-				AppModel = Ioc.Default.GetRequiredService<AppModel>();
+				using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.ioc-singletons", true))
+				{
+					QuickAccessManager = Ioc.Default.GetRequiredService<QuickAccessManager>();
+					HistoryWrapper = Ioc.Default.GetRequiredService<StorageHistoryWrapper>();
+					FileTagsManager = Ioc.Default.GetRequiredService<FileTagsManager>();
+					LibraryManager = Ioc.Default.GetRequiredService<LibraryManager>();
+					Logger = Ioc.Default.GetRequiredService<ILogger<App>>();
+					AppModel = Ioc.Default.GetRequiredService<AppModel>();
+				}
 
-				MainWindow.Instance.RestorePlacement(Ioc.Default.GetRequiredService<Files.Platform.Abstractions.ILocalSettingsStore>());
+				using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.restore-placement", true))
+					MainWindow.Instance.RestorePlacement(Ioc.Default.GetRequiredService<Files.Platform.Abstractions.ILocalSettingsStore>());
 				MainWindow.Instance.Closed += Window_Closed;
 				MainWindow.Instance.Activated += Window_Activated;
 
@@ -77,9 +83,13 @@ namespace Files.App
 						return;
 				}
 
-				RootActionsHelper.InitializeTerminalAvailability();
+				using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.terminal-availability", true))
+					RootActionsHelper.InitializeTerminalAvailability();
 				if (AppLifecycleHelper.AppEnvironment is not AppEnvironment.Dev)
-					AppLifecycleHelper.ConfigureSentry();
+				{
+					using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.sentry-config", true))
+						AppLifecycleHelper.ConfigureSentry();
+				}
 				UiResponsivenessProbe.Start(UiDispatcher!);
 
 				Logger.LogInformation("App launched (desktop).");
@@ -90,15 +100,21 @@ namespace Files.App
 #endif
 
 				// Command line (paths, --select, -t, -n) of this process; later launches arrive through ISingleInstanceService
-				var launchOptions = Files.App.Utils.CommandLine.DesktopCommandLine.Parse(Program.LaunchArguments, Environment.CurrentDirectory);
+				Files.App.Utils.CommandLine.DesktopLaunchOptions launchOptions;
+				using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.cmdline-parse", true))
+					launchOptions = Files.App.Utils.CommandLine.DesktopCommandLine.Parse(Program.LaunchArguments, Environment.CurrentDirectory);
 				if (launchOptions.IsEmpty)
 					await MainWindow.Instance.InitializeApplicationAsync(null);
 				else
 					await DesktopActivation.ApplyAsync(launchOptions, isFirstLaunch: true);
 
-				StartInstanceRequestListener();
+				using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.instance-listener", true))
+					StartInstanceRequestListener();
 
-				await AppLifecycleHelper.InitializeAppComponentsAsync();
+				using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.app-components-sync", true))
+					await AppLifecycleHelper.InitializeAppComponentsAsync();
+
+				StartupMilestone.Log("activation-done");
 			}
 		}
 

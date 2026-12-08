@@ -288,6 +288,7 @@ namespace Files.App.ViewModels
 
 		public async Task OnNavigatedToAsync(NavigationEventArgs e)
 		{
+			using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.mainpage-nav", true);
 			if (e.NavigationMode == NavigationMode.Back)
 				return;
 

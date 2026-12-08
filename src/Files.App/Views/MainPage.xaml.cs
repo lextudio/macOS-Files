@@ -51,6 +51,7 @@ namespace Files.App.Views
 		[DynamicWindowsRuntimeCast(typeof(MenuFlyout))]
 		public MainPage()
 		{
+			using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.mainpage-xaml", true);
 			InitializeComponent();
 
 			// Uno never invokes the Control.OnPreviewKeyDown/OnPreviewKeyUp/OnLostFocus virtuals, so none of the
@@ -332,9 +333,12 @@ namespace Files.App.Views
 		{
 			ViewModel.OnPageLoaded();
 			// LINUX-TODO(toolbar): realizing x:Load controls in the constructor leaves their x:Bind bindings uninitialized on Uno (toolbar row never shows), so defer to Loaded.
-			FindName(nameof(InnerNavigationToolbar));
-			FindName(nameof(TabControl));
-			FindName(nameof(NavToolbar));
+			using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.toolbar-realize", true))
+			{
+				FindName(nameof(InnerNavigationToolbar));
+				FindName(nameof(TabControl));
+				FindName(nameof(NavToolbar));
+			}
 
 			MainWindow.Instance.AppWindow.Changed += (_, _) => MainWindow.Instance.RaiseSetTitleBarDragRegion(SetTitleBarDragRegion);
 
@@ -359,6 +363,8 @@ namespace Files.App.Views
 			{
 				DispatcherQueue.TryEnqueue(async () => await AppRunningAsAdminPromptAsync());
 			}
+
+			StartupMilestone.Log("pageloaded-done");
 		}
 
 		private void PreviewPane_Loaded(object sender, RoutedEventArgs e)
@@ -408,6 +414,7 @@ namespace Files.App.Views
 
 		private void SidebarControl_Loaded(object sender, RoutedEventArgs e)
 		{
+			StartupMilestone.Log("sidebar-loaded");
 			// Set the correct tab margin on startup
 			SidebarAdaptiveViewModel.UpdateTabControlMargin();
 			SidebarAdaptiveViewModel.EnsureTabExpansionTrackingInitialized();

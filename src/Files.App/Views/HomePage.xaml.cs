@@ -26,19 +26,26 @@ namespace Files.App.Views
 
 		public HomePage()
 		{
+			using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.homepage-xaml", true);
 			InitializeComponent();
+			StartupMilestone.Log("home-ctor-done");
 		}
 
 		private void HomePage_Loaded(object sender, RoutedEventArgs e)
 		{
 			if (ViewModel.ReloadWidgetsCommand.CanExecute(e))
+			{
+				StartupMilestone.Log("home-widgets-start");
 				ViewModel.ReloadWidgetsCommand.Execute(e);
+				StartupMilestone.Log("home-widgets-sync-done");
+			}
 		}
 
 		// Methods
 
 		protected override async void OnNavigatedTo(NavigationEventArgs e)
 		{
+			StartupMilestone.Log("home-navigated-enter");
 			if (e.Parameter is not NavigationArguments parameters)
 				return;
 
@@ -63,7 +70,9 @@ namespace Files.App.Views
 			AppInstance.ToolbarViewModel.CanNavigateToParent = false;
 
 			// Set path of working directory empty
+			StartupMilestone.Log("home-setwd-start");
 			await shellViewModel.SetWorkingDirectoryAsync("Home");
+			StartupMilestone.Log("home-setwd-done");
 			shellViewModel.CheckForBackgroundImage();
 
 			AppInstance.SlimContentPage?.StatusBarViewModel.UpdateGitInfo(false, string.Empty, null);
@@ -88,6 +97,7 @@ namespace Files.App.Views
 			AppInstance.ToolbarViewModel.PathComponents.Add(item);
 
 			base.OnNavigatedTo(e);
+			StartupMilestone.Log("home-navigated-done");
 		}
 
 		[DynamicWindowsRuntimeCast(typeof(FrameworkElement))]

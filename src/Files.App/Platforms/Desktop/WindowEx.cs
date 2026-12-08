@@ -116,10 +116,16 @@ namespace Files.App.Data.Items
 		{
 			try
 			{
+				var readTrace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.placement-store-read");
 				var store = settings.GetContainer("WindowPlacement");
 				if (!store.TryGetValue<int>("Width", out var width) || !store.TryGetValue<int>("Height", out var height) || width < MinWidth || height < MinHeight)
+				{
+					readTrace.Dispose();
 					return;
+				}
+				readTrace.Dispose();
 
+				var applyTrace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.placement-apply");
 				var work = DisplayArea.Primary.WorkArea;
 				width = Math.Min(width, work.Width);
 				height = Math.Min(height, work.Height);
@@ -131,6 +137,7 @@ namespace Files.App.Data.Items
 					y = Math.Clamp(y, work.Y, Math.Max(work.Y, work.Y + work.Height - height));
 					AppWindow.Move(new Windows.Graphics.PointInt32 { X = x, Y = y });
 				}
+				applyTrace.Dispose();
 			}
 			catch (Exception)
 			{

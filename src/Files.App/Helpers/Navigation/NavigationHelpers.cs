@@ -49,6 +49,7 @@ namespace Files.App.Helpers
 
 		public static async Task AddNewTabByPathAsync(Type type, string? path, bool switchToNewTab, int atIndex = -1)
 		{
+			using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.add-tab", true);
 			if (string.IsNullOrEmpty(path))
 			{
 				path = "Home";

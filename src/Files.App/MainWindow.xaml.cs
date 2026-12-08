@@ -60,7 +60,8 @@ namespace Files.App
 				return false;
 
 			// Submit the lightweight backdrop before showing the window with its normal animation.
-			await CompositionTarget.GetCompositorForCurrentThread().RequestCommitAsync();
+			using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.backdrop-commit", true))
+				await CompositionTarget.GetCompositorForCurrentThread().RequestCommitAsync();
 
 			var firstFrame = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 #if DESKTOP
@@ -72,13 +73,19 @@ namespace Files.App
 			Closed += OnClosed;
 			try
 			{
-				Activate();
+				using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.backdrop-activate", true))
+				{
+					Activate();
+					StartupMilestone.Log("window-activated");
 #if DESKTOP
-				if (rootFrame.IsLoaded)
-					firstFrame.TrySetResult(true);
+					if (rootFrame.IsLoaded)
+						firstFrame.TrySetResult(true);
 #endif
-				// Let the backdrop paint before main-page construction occupies the UI thread.
-				return await firstFrame.Task;
+					// Let the backdrop paint before main-page construction occupies the UI thread.
+					await firstFrame.Task;
+				}
+				StartupMilestone.Log("backdrop-shown");
+				return firstFrame.Task.Result;
 			}
 			finally
 			{
@@ -131,7 +138,10 @@ namespace Files.App
 						// WINUI3: When launching from commandline the argument is not ICommandLineActivatedEventArgs (#10370)
 						var ppm = CommandLineParser.ParseUntrustedCommands(launchArgs.Arguments);
 						if (ppm.IsEmpty())
+						{
+							using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.navigate-mainpage", true);
 							rootFrame.Navigate(typeof(MainPage), null, new SuppressNavigationTransitionInfo());
+						}
 						else
 							await InitializeFromCmdLineArgsAsync(rootFrame, ppm, Program.ConsumeLaunchCwd());
 					}
@@ -139,6 +149,7 @@ namespace Files.App
 					{
 						// When the navigation stack isn't restored navigate to the first page,
 						// configuring the new page by passing required information as a navigation parameter
+						using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.navigate-mainpage", true);
 						rootFrame.Navigate(typeof(MainPage), launchArgs.Arguments, new SuppressNavigationTransitionInfo());
 					}
 					else if (!(string.IsNullOrEmpty(launchArgs.Arguments) && MainPageViewModel.AppInstances.Count > 0))
@@ -267,7 +278,8 @@ namespace Files.App
 
 				default:
 					// Just launch the app with no arguments
-					rootFrame.Navigate(typeof(MainPage), null, new SuppressNavigationTransitionInfo());
+					using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.navigate-mainpage", true))
+						rootFrame.Navigate(typeof(MainPage), null, new SuppressNavigationTransitionInfo());
 					break;
 			}
 

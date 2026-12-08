@@ -53,8 +53,10 @@ namespace Files.App
 		/// </summary>
 		public App()
 		{
+			StartupMilestone.Log("app-ctor-enter");
 			using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.app-resources", true);
 			InitializeComponent();
+			StartupMilestone.Log("app-resources-done");
 
 			// Configure exception handlers
 			AppLifecycleHelper.RecordFirstChanceExceptions();

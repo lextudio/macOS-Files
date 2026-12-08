@@ -29,6 +29,8 @@ namespace Files.App
 		[STAThread]
 		public static int Main(string[] args)
 		{
+			StartupMilestone.Log("main-entry");
+
 			if (TryRunPlatformHelper(args, out var helperExitCode))
 				return helperExitCode;
 
@@ -38,11 +40,14 @@ namespace Files.App
 			Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
 			InitializePlatform();
+			StartupMilestone.Log("platform-init-done");
 
 			LaunchArguments = args;
 
 			if (!TryBecomePrimaryInstance(args))
 				return 0;
+
+			StartupMilestone.Log("host-starting");
 
 			try
 			{

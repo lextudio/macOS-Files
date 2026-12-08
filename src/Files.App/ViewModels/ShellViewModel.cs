@@ -269,16 +269,25 @@ namespace Files.App.ViewModels
 				pathRoot = Path.GetPathRoot(WorkingDirectory);
 			}
 
-			var gitDirectory = await Task.Run(() => GitHelpers.GetGitRepositoryPath(value, pathRoot));
-			if (isDisposed || WorkingDirectory != value)
-				return;
+			if (value == "Home" || value == "ReleaseNotes" || value == "Settings")
+			{
+				// Virtual locations cannot live inside a repository; the probe would return null anyway
+				// and its two awaited hops queue behind startup work on the UI thread.
+				GitDirectory = null;
+				IsValidGitDirectory = false;
+			}
+			else
+			{
+				GitDirectory = await Task.Run(() => GitHelpers.GetGitRepositoryPath(value, pathRoot));
+				if (isDisposed || WorkingDirectory != value)
+					return;
 
-			GitDirectory = gitDirectory;
-			var headName = await GitHelpers.GetRepositoryHeadName(gitDirectory);
-			if (isDisposed || WorkingDirectory != value)
-				return;
+				var headName = await GitHelpers.GetRepositoryHeadName(GitDirectory);
+				if (isDisposed || WorkingDirectory != value)
+					return;
 
-			IsValidGitDirectory = !string.IsNullOrEmpty(headName);
+				IsValidGitDirectory = !string.IsNullOrEmpty(headName);
+			}
 
 			_ = UpdateFolderThumbnailImageSource();
 

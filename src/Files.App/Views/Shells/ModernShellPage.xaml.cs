@@ -37,6 +37,7 @@ namespace Files.App.Views.Shells
 
 		public ModernShellPage() : base(new CurrentInstanceViewModel())
 		{
+			using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.shellpage-xaml", true);
 			InitializeComponent();
 
 			ShellViewModel = new ShellViewModel(InstanceViewModel.FolderSettings);
@@ -357,6 +358,7 @@ namespace Files.App.Views.Shells
 
 		public override void NavigateHome()
 		{
+			using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.navigate-home", true);
 			ItemDisplayFrame.Navigate(
 				typeof(HomePage),
 				new NavigationArguments()

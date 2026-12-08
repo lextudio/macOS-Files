@@ -44,10 +44,12 @@ namespace Files.App
 		private static void InitializePlatform()
 		{
 			// Selawik weights (Regular/Semibold/Bold/Light) are matched by family name + weight through fontconfig
-			Files.Platform.Linux.Native.FontConfigNative.RegisterFontDirectory(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts", "Linux"));
+			using (var fontconfigTrace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.fontconfig"))
+				Files.Platform.Linux.Native.FontConfigNative.RegisterFontDirectory(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts", "Linux"));
 
 			// Uno reads Xft.dpi itself; this covers sessions that only export GDK/Qt scale variables
-			Files.Platform.Linux.Windowing.DisplayScaleResolver.ApplyToProcess();
+			using (var scaleTrace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.scale-apply"))
+				Files.Platform.Linux.Windowing.DisplayScaleResolver.ApplyToProcess();
 		}
 
 		/// <summary>
@@ -97,7 +99,10 @@ namespace Files.App
 		private static void RunHost()
 		{
 			// Software GL (llvmpipe) is slower than Uno's software renderer; FILES_RENDERER=software|opengl|gles|vulkan overrides
-			var (renderingBackend, reason) = RenderingBackendSelector.Resolve(Environment.GetEnvironmentVariable, RenderingBackendSelector.HasGpuDevice);
+			RenderingBackendChoice renderingBackend;
+			string? reason;
+			using (var backendTrace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.backend-resolve"))
+				(renderingBackend, reason) = RenderingBackendSelector.Resolve(Environment.GetEnvironmentVariable, RenderingBackendSelector.HasGpuDevice);
 			Console.Error.WriteLine($"[Files] Rendering backend: {renderingBackend} ({reason ?? "default"})");
 
 			using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.cursor"))
@@ -119,6 +124,8 @@ namespace Files.App
 					_ => X11RenderingBackend.Default,
 				}))
 				.Build();
+
+			StartupMilestone.Log("host-run-start");
 
 			using var scaleCancellation = new CancellationTokenSource();
 			var scaleWatcher = DisplayScaleResolver.WatchCompositorScaleAsync(scaleCancellation.Token);
