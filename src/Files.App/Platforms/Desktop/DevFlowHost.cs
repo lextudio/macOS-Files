@@ -34,9 +34,20 @@ namespace Files.App
 				? parsed
 				: DevFlowAgentPortResolver.GetPortFromAssemblyMetadata() ?? DefaultPort;
 
-			_agent = new UnoAgentService(new AgentOptions { Port = port });
-			_agent.Start();
-			Console.Error.WriteLine($"[Files] DevFlow agent listening on http://localhost:{port}");
+			// Development tooling must never keep the app from starting: a stale agent still holding the
+			// port (or any other start failure) is reported and the app carries on without automation.
+			// Binding to loopback only is the package's responsibility.
+			try
+			{
+				_agent = new UnoAgentService(new AgentOptions { Port = port });
+				_agent.Start();
+				Console.Error.WriteLine($"[Files] DevFlow agent listening on http://localhost:{port}");
+			}
+			catch (Exception ex)
+			{
+				_agent = null;
+				Console.Error.WriteLine($"[Files] DevFlow agent could not start on port {port}: {ex.Message}");
+			}
 		}
 	}
 }
