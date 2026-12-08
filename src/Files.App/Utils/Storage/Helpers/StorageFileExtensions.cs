@@ -99,6 +99,10 @@ namespace Files.App.Utils.Storage
 			if (value.StartsWith(Constants.UserEnvironmentPaths.RecycleBinPath, StringComparison.Ordinal))
 				return [GetPathItem(Constants.UserEnvironmentPaths.RecycleBinPath, Constants.UserEnvironmentPaths.RecycleBinPath)];
 
+			// iCloud Drive is a location of its own, as in Finder, not the folder chain under ~/Library
+			if (LocationRootPath.Split(value, Constants.UserEnvironmentPaths.ICloudDrivePath) is { } iCloudParts)
+				return iCloudParts.Select(part => GetPathItem(part.Name, part.Path)).ToList();
+
 			// POSIX paths start at the root directory, which the separator scan below would skip
 			if (value.StartsWith('/'))
 				pathBoxItems.Add(new PathBoxItem() { Title = "/", Path = "/", ChevronToolTip = string.Format(Strings.BreadcrumbBarChevronButtonToolTip.GetLocalizedResource(), "/") });
@@ -149,7 +153,8 @@ namespace Files.App.Utils.Storage
 					item.Title = Strings.ReleaseNotes.GetLocalizedResource();
 				else if (item.Path == "Settings")
 					item.Title = Strings.Settings.GetLocalizedResource();
-				else if (item.Path is "/" || item.Path == Constants.UserEnvironmentPaths.RecycleBinPath)
+				else if (item.Path is "/" || item.Path == Constants.UserEnvironmentPaths.RecycleBinPath ||
+					Constants.UserEnvironmentPaths.GetSpecialDisplayName(item.Path) is not null)
 				{
 					// Virtual or root locations keep their fixed titles
 				}
@@ -181,6 +186,10 @@ namespace Files.App.Utils.Storage
 			{
 				// Handle the recycle bin: use the localized folder name
 				title = Strings.RecycleBin.GetLocalizedResource();
+			}
+			else if (Constants.UserEnvironmentPaths.GetSpecialDisplayName(component) is { } specialName)
+			{
+				title = specialName;
 			}
 			else if (component.StartsWith(Constants.UserEnvironmentPaths.MyComputerPath, StringComparison.Ordinal))
 			{
