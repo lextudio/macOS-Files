@@ -122,6 +122,37 @@ namespace Files.Platform.Tests.Listing
 		}
 
 		[TestMethod]
+		public void ChunkSortAndMerge_HeartbeatRepublish_CompletedChunksPlusSortedTail_MatchesFullOrder()
+		{
+			// The >5 s heartbeat of a chunked load merges the sorted chunks completed so far with a
+			// synchronously sorted tail of the rest; at an exact chunk boundary a chunk can be the
+			// whole listing and there is no tail. Every shape must equal the canonical full sort of
+			// exactly the items it covers.
+			var items = GenerateItems(seed: 31, count: 4_097);
+			var tailStart = 4_096;
+
+			foreach (var (option, direction, alongside, filesFirst) in AllCombinations())
+			{
+				// Exact chunk boundary: the completed chunk covers every item, no tail exists
+				var chunkItems = items.GetRange(0, tailStart);
+				var boundaryExpected = LegacyOrderFileList(chunkItems, option, direction, alongside, filesFirst).ToList();
+				var boundaryChunks = new List<SortingHelper.SortEntry[]>
+				{
+					SortingHelper.BuildAndSortChunk(chunkItems, 0, option, direction, alongside, filesFirst)
+				};
+				var boundary = SortingHelper.MergeSortedEntryChunks(boundaryChunks, option, direction, alongside, filesFirst);
+				CollectionAssert.AreEqual(boundaryExpected, boundary, $"Boundary merge mismatch for {Describe(option, direction, alongside, filesFirst)}");
+
+				// Heartbeat with a tail: the same completed chunk plus a freshly sorted one-item tail
+				// must equal the canonical full sort of all items
+				var expected = LegacyOrderFileList(items, option, direction, alongside, filesFirst).ToList();
+				boundaryChunks.Add(SortingHelper.BuildAndSortChunk(items.GetRange(tailStart, items.Count - tailStart), tailStart, option, direction, alongside, filesFirst));
+				var actual = SortingHelper.MergeSortedEntryChunks(boundaryChunks, option, direction, alongside, filesFirst);
+				CollectionAssert.AreEqual(expected, actual, $"Heartbeat merge mismatch for {Describe(option, direction, alongside, filesFirst)}");
+			}
+		}
+
+		[TestMethod]
 		public void Order_IsStable_ForTiedKeys()
 		{
 			// Items that tie on every key of a chain must come out in the input order, like the lazy OrderBy chain

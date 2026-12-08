@@ -98,20 +98,38 @@ namespace Files.App.Extensions
 			return value;
 		}
 
-		public static string ToSizeString(this double size) => ByteSize.FromBytes(size).ToSizeString();
+		public static string ToSizeString(this double size) => size == 0
+			? GetZeroSizeString()
+			: ByteSize.FromBytes(size).ToSizeString();
 		public static string ToSizeString(this long size) => size == 0
-			? (FoldersSettingsService.SizeUnitFormat is SizeUnitTypes.BinaryUnits
-				? (zeroBinarySizeString ??= ByteSize.FromBytes(0).ToBinaryString().ConvertSizeAbbreviation())
-				: (zeroDecimalSizeString ??= ByteSize.FromBytes(0).ToString().ConvertSizeAbbreviation()))
+			? GetZeroSizeString()
 			: ByteSize.FromBytes(size).ToSizeString();
 		public static string ToSizeString(this ulong size) => size == 0
-			? ToSizeString(0L)
+			? GetZeroSizeString()
 			: ByteSize.FromBytes(size).ToSizeString();
 		public static string ToSizeString(this decimal size) => ByteSize.FromBytes((double)size).ToSizeString();
 		public static string ToSizeString(this ByteSize size) => FoldersSettingsService.SizeUnitFormat is SizeUnitTypes.BinaryUnits
 			? size.ToBinaryString().ConvertSizeAbbreviation()
 			: size.ToString().ConvertSizeAbbreviation();
 
+		// One "0 B"-style string per size-unit format, shared by every zero-sized overload. Read and written
+		// volatile like localizedAbbreviations so a language switch that nulls them publishes promptly.
+		private static string GetZeroSizeString()
+		{
+			var binary = FoldersSettingsService.SizeUnitFormat is SizeUnitTypes.BinaryUnits;
+			var cached = binary ? Volatile.Read(ref zeroBinarySizeString) : Volatile.Read(ref zeroDecimalSizeString);
+			if (cached is not null)
+				return cached;
+
+			var built = binary
+				? ByteSize.FromBytes(0).ToBinaryString().ConvertSizeAbbreviation()
+				: ByteSize.FromBytes(0).ToString().ConvertSizeAbbreviation();
+			if (binary)
+				Volatile.Write(ref zeroBinarySizeString, built);
+			else
+				Volatile.Write(ref zeroDecimalSizeString, built);
+			return built;
+		}
 
 		public static string ToLongSizeString(this long size) => ByteSize.FromBytes(size).ToLongSizeString();
 		public static string ToLongSizeString(this ulong size) => ByteSize.FromBytes(size).ToLongSizeString();
@@ -143,8 +161,8 @@ namespace Files.App.Extensions
 				ResourceLookup.Reset();
 				cachedResources.Clear();
 				Volatile.Write(ref localizedAbbreviations, null);
-				zeroBinarySizeString = null;
-				zeroDecimalSizeString = null;
+				Volatile.Write(ref zeroBinarySizeString, null);
+				Volatile.Write(ref zeroDecimalSizeString, null);
 			}
 		}
 	}

@@ -134,8 +134,22 @@ namespace Files.App.ViewModels
 				var sortDirection = folderSettings.DirectorySortDirection;
 				var sortAlongside = folderSettings.SortDirectoriesAlongsideFiles;
 				var sortFilesFirst = folderSettings.SortFilesFirst;
+				// Name sort keys embed the live ShowFileExtensions value and the ambient culture, so a change to
+				// either mid-load mixes key shapes across chunks and must fall back to the canonical full sort.
+				var sortShowFileExtensions = folders.ShowFileExtensions;
+				var sortCulture = CultureInfo.CurrentCulture;
 				var chunkTasks = new List<Task<SortingHelper.SortEntry[]>>();
 				var chunkedCount = 0;
+
+				// One source of truth for the settings a chunked load relies on, consulted by both the
+				// heartbeat republish and the final chunk merge.
+				bool SortSettingsUnchanged() =>
+					folderSettings.DirectorySortOption == sortOption &&
+					folderSettings.DirectorySortDirection == sortDirection &&
+					folderSettings.SortDirectoriesAlongsideFiles == sortAlongside &&
+					folderSettings.SortFilesFirst == sortFilesFirst &&
+					sortShowFileExtensions == folders.ShowFileExtensions &&
+					sortCulture.Equals(CultureInfo.CurrentCulture);
 
 				var asyncEnum = enumerator.EnumerateBatchesAsync(
 					path,
@@ -196,7 +210,24 @@ namespace Files.App.ViewModels
 										else if (lastFlush.ElapsedMilliseconds > 5000)
 										{
 											lastFlush.Restart();
-											if (chunkedCount > 0)
+											if (chunkedCount > 0 && SortSettingsUnchanged())
+											{
+												// Republish the sorted chunks plus a freshly sorted tail instead of the raw enumeration
+												// order, so a >5 s load still shows an ordered view. Awaiting the chunk sorts idles
+												// the enumeration briefly; the final flush replaces this listing wholesale.
+												SortingHelper.SortEntry[]? tailChunk = null;
+												if (listed.Count > chunkedCount)
+													tailChunk = SortingHelper.BuildAndSortChunk(
+														listed.GetRange(chunkedCount, listed.Count - chunkedCount),
+														chunkedCount, sortOption, sortDirection, sortAlongside, sortFilesFirst);
+
+												var completedChunks = await Task.WhenAll(chunkTasks);
+												SortingHelper.SortEntry[][] allChunks = tailChunk is null ? completedChunks : [.. completedChunks, tailChunk];
+
+												filesAndFolders = new ConcurrentCollection<ListedItem>(
+													SortingHelper.MergeSortedEntryChunks(allChunks, sortOption, sortDirection, sortAlongside, sortFilesFirst));
+											}
+											else if (chunkedCount > 0)
 												filesAndFolders = new ConcurrentCollection<ListedItem>(listed);
 											else
 												filesAndFolders.AddRange(pending);
@@ -246,11 +277,7 @@ namespace Files.App.ViewModels
 				if (cancellationToken.IsCancellationRequested)
 					return;
 
-				if (chunkTasks.Count > 0 &&
-					folderSettings.DirectorySortOption == sortOption &&
-					folderSettings.DirectorySortDirection == sortDirection &&
-					folderSettings.SortDirectoriesAlongsideFiles == sortAlongside &&
-					folderSettings.SortFilesFirst == sortFilesFirst)
+				if (chunkTasks.Count > 0 && SortSettingsUnchanged())
 				{
 					SortingHelper.SortEntry[]? tailChunk = null;
 					if (listed.Count > chunkedCount)
