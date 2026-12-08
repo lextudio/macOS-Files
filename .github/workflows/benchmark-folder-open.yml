@@ -1,0 +1,89 @@
+# Copyright (c) Files Community
+# Licensed under the MIT License.
+
+# Headless folder-open / sort-change / startup benchmarks for the Linux desktop app.
+# Same harness as benchmark-select-all.yml: private Xvfb display, xdotool input,
+# FILES_TRACE trace scopes and ffmpeg frame hashing (scripts/linux/benchmark-folder-open.py,
+# docs/linux-port/investigations/folder-open-benchmarks.md). Runner numbers are not directly
+# comparable with the local (Ryzen 7 5800X) cohorts in the docs.
+
+name: Folder and startup benchmarks (Linux, headless)
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches:
+      - 'bench/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: folder-open-benchmark
+  cancel-in-progress: false
+
+jobs:
+
+  benchmark:
+
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        benchmark: [folder-open-10k, folder-open-100k, sort-change-10k, startup]
+
+    steps:
+
+    - name: Checkout the repository
+      uses: actions/checkout@v6
+
+    - name: Install headless benchmark dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends xvfb xauth x11-utils x11-xkb-utils xkb-data libx11-6 libwayland-client0 libwayland-cursor0 libwayland-egl1 libxkbcommon0 libegl1 libfontconfig1 fonts-dejavu-core ffmpeg dbus xdotool libgl1 libgl1-mesa-dri tesseract-ocr tesseract-ocr-eng python3-pil
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v5
+      with:
+        global-json-file: global.json
+
+    - name: Check Uno package downloader (offline)
+      run: python3 build/tests/test-fetch-uno-wayland.py
+
+    - name: Fetch verified Uno Wayland packages
+      run: build/fetch-uno-wayland.sh
+
+    - name: Cache NuGet packages
+      uses: actions/cache@v4
+      with:
+        path: ~/.nuget/packages
+        key: ${{ runner.os }}-nuget-bench-${{ hashFiles('**/Directory.Packages.props', 'Directory.Build.props', 'nuget.wayland.config', 'build/uno-wayland-packages.sha256') }}
+        restore-keys: |
+          ${{ runner.os }}-nuget-
+
+    - name: Build Files.App (Debug desktop)
+      run: dotnet build src/Files.App/Files.App.csproj -f net10.0-desktop -m:1 /nodeReuse:false
+
+    - name: Run the ${{ matrix.benchmark }} benchmark
+      run: |
+        # Ubuntu's ffmpeg reads a byte from inherited stdin when run without -nostdin (see
+        # benchmark-select-all.yml); the measured app is untouched, this only fixes the harness.
+        sed -i 's/ffmpeg -loglevel error/ffmpeg -nostdin -loglevel error/' scripts/linux/headless-run.sh
+        python3 scripts/linux/benchmark-folder-open.py --benchmark ${{ matrix.benchmark }} --output /tmp/lf-bench/out
+
+    - name: Summarise into the job summary
+      if: always()
+      run: python3 scripts/linux/benchmark-folder-open.py --benchmark ${{ matrix.benchmark }} --summarize --output /tmp/lf-bench/out >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Upload benchmark evidence
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ matrix.benchmark }}
+        path: |
+          /tmp/lf-bench/out/run-*/app.log
+          /tmp/lf-bench/out/run-*/timing.jsonl
+          /tmp/lf-bench/out/run-*/*.png
+          /tmp/lf-bench/out/summary.md
+        if-no-files-found: warn
