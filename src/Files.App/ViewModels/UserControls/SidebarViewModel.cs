@@ -114,7 +114,8 @@ namespace Files.App.ViewModels.UserControls
 
 			INavigationControlItem? item = value switch
 			{
-				"Home" => sidebarItems.FirstOrDefault(x => x.Path == "Home"),
+				// Several items can open the Home page (the macOS computer entry does); keep the one the user picked.
+				"Home" => SidebarSelectedItem is { Path: "Home" } selected ? selected : sidebarItems.FirstOrDefault(x => x.Path == "Home"),
 				"Settings" => SettingsSidebarItem,
 				_ => FindDeepestVisibleAncestor(value),
 			};
