@@ -66,14 +66,18 @@ namespace Files.Platform.MacOS
 			}
 		}
 
-		private static SystemAppearance Read()
+		// One instance for every reading: a record compares this member by reference, so a new dictionary per
+		// reading made each poll look like a change.
+		private static readonly IReadOnlyDictionary<string, AppearanceColor> NoNamedColors = new Dictionary<string, AppearanceColor>();
+
+		internal static SystemAppearance Read()
 		{
 			bool? isDark = null;
 			var (style, ran) = ReadDefault("AppleInterfaceStyle");
 			if (ran)
 				isDark = string.Equals(style?.Trim(), "Dark", StringComparison.OrdinalIgnoreCase);
 
-			return new SystemAppearance(isDark, null, ReadAccent(), new Dictionary<string, AppearanceColor>());
+			return new SystemAppearance(isDark, null, ReadAccent(), NoNamedColors);
 		}
 
 		internal static AppearanceColor? ReadAccent()

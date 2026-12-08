@@ -146,7 +146,7 @@ namespace Files.App.Data.Models
 
 		public PinnedFoldersManager()
 		{
-			// The service also raises Changed when nothing changed, so SetAccent says whether the colour is new
+			// Changed is also raised for a switch between light and dark, so SetAccent says whether the colour is new
 			var appearance = Ioc.Default.GetRequiredService<Files.Platform.Abstractions.Appearance.ISystemAppearanceService>();
 			appearance.Changed += (_, _) =>
 			{
