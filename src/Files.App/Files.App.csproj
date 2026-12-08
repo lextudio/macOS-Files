@@ -118,6 +118,14 @@
         <!--  Uno's Skia font/asset resolution is not trim-safe: trimming drops it and icon glyphs render as tofu.  -->
         <PublishTrimmed>false</PublishTrimmed>
     </PropertyGroup>
+
+    <!--  UI automation agent for development (docs/linux-port/macos-devflow.md): Debug builds of the macOS head only, never in a published app  -->
+    <PropertyGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)' And '$(FilesDesktopOS)' == 'macOS' And '$(Configuration)' == 'Debug'">
+        <DefineConstants>$(DefineConstants);FILES_DEVFLOW</DefineConstants>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)' And '$(FilesDesktopOS)' == 'macOS' And '$(Configuration)' == 'Debug'">
+        <PackageReference Include="LeXtudio.DevFlow.Agent.Uno" />
+    </ItemGroup>
     <ItemGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)' And '$(FilesDesktopOS)' != 'macOS'">
         <ProjectReference Include="..\Files.Platform.Linux\Files.Platform.Linux.csproj" />
     </ItemGroup>
