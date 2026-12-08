@@ -4,7 +4,26 @@ LinuxFiles is an independent Linux-only fork of [Files](https://github.com/files
 
 ## Unreleased
 
-- Select all and invert selection in Details, Grid, List and Columns flip the selection through the Uno fork's bulk range APIs (`SelectAll`/`SelectRange`/`DeselectRange`, [Uno 6.7.135-wayland.11](https://github.com/MemerGamer/uno/releases/tag/uno-wayland-6.7.135-wayland.11), [MemerGamer/uno#13](https://github.com/MemerGamer/uno/pull/13)), replacing up to one collection mutation per file with single-pass index ranges and one batched collection change per operation.
+## 0.1.0-alpha11 - 2026-12-08
+
+Eleventh public alpha, focused on folder-open, sort, filter and file-copy performance, bulk selection on Linux, upstream stability fixes and macOS port progress. Expect rough edges and keep backups. [Report issues](https://github.com/MemerGamer/LinuxFiles/issues).
+
+### Highlights
+
+- Faster folders: a 10,000-item folder shows its first correct listing in under a second instead of about 1.4 s, and re-sorting it takes about half as long (GitHub CI benchmarks). Icons load in parallel, loading, sorting and filtering no longer rebuild the whole list, relative dates refresh only for visible rows, and the status bar no longer relayouts the window.
+- Linux file copies use reflink or `copy_file_range` when the file system supports them.
+- Select all, invert selection and clear selection work in one step through the Uno fork's bulk range APIs (Uno 6.7.135-wayland.11), and **Invert selection** is enabled on Linux.
+- Cherry-picked fixes from upstream Files: rename boxes no longer autocorrect, `.jfif` and `.tif` previews render at full resolution, Columns scrolls horizontally with a horizontal wheel, and double-clicking empty space in an inactive split pane navigates up in that pane.
+- English strings say Trash instead of Recycle Bin.
+- Lex (lextudio) advanced the macOS port: a Finder-style Locations section, iCloud Drive, connected iPhones and iPads, Time Machine progress, Bonjour SMB discovery, Finder tags, the tab strip in the title bar, notifications, and an unsigned macOS nightly build. Linux is the supported platform for this release.
+
+### Known limitations
+
+- Native Wayland is preferred. Set `UNO_SKIA_HOST=x11` to use X11/XWayland. Touch-started drags are untested, and Wayland has no link drag action.
+- Audio and video previews depend on mpv. HTML previews depend on WebKitGTK 4.1 and a working sandbox. The Nix flake includes both preview backends and pins alpha10 until the alpha11 tarballs and checksums are published.
+- AT-SPI accessibility and Mica/Acrylic are unavailable. Plain Nix installs, AppImage and Flatpak keep root actions disabled.
+
+See the [full release notes](docs/linux-port/release-notes/0.1.0-alpha11.md).
 
 ## 0.1.0-alpha10 - 2026-12-06
 
