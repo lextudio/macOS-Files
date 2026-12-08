@@ -144,6 +144,31 @@ namespace Files.App.Data.Models
 #if DESKTOP_MACOS
 		private volatile bool isWindowActive = true;
 
+		public PinnedFoldersManager()
+		{
+			// Changed is also raised for a switch between light and dark, so SetAccent says whether the colour is new
+			var appearance = Ioc.Default.GetRequiredService<Files.Platform.Abstractions.Appearance.ISystemAppearanceService>();
+			appearance.Changed += (_, _) =>
+			{
+				if (Files.Platform.MacOS.MacOSSidebarIcons.SetAccent(appearance.Current.Accent))
+					_ = RedrawForNewAccentAsync();
+			};
+		}
+
+		// Only the icons of the active window carry the accent colour. An inactive window gets the new colour
+		// when it becomes active, because that redraws its icons anyway.
+		private async Task RedrawForNewAccentAsync()
+		{
+			foreach (var item in PinnedFolderItems)
+			{
+				if (!isWindowActive)
+					return;
+
+				if (item is LocationItem { Path: { Length: > 0 } path, IconRenderedForActiveWindow: not null } locationItem)
+					await RedrawItemIconAsync(locationItem, path, active: true);
+			}
+		}
+
 		/// <summary>
 		/// Redraws Finder's sidebar icons of the pinned folders for an active or an inactive window: accent
 		/// coloured in the active one, grey otherwise. Other icons are left alone.

@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.IO;
+using Files.Platform.Abstractions.Appearance;
 using SkiaSharp;
 
 namespace Files.Platform.MacOS
@@ -39,11 +40,29 @@ namespace Files.Platform.MacOS
 		// The colour of the glyphs in a window that is not the active one.
 		private static readonly SKColor InactiveTint = new(0x80, 0x80, 0x80);
 
-		// Reading the accent colour spawns `defaults`, so it is read once per process rather than per icon.
-		private static readonly Lazy<SKColor> Accent = new(ReadAccentColor);
+		// Reading the accent colour spawns `defaults`, so it is read once rather than per icon; SetAccent replaces it
+		// when the user picks another one.
+		private static readonly object accentGate = new();
+		private static SKColor? accent;
 
 		// The window changes between active and inactive often, and each change redraws every icon.
-		private static readonly ConcurrentDictionary<(string Icon, int PixelSize, bool WindowActive), byte[]> Rendered = new();
+		private static readonly ConcurrentDictionary<(string Icon, int PixelSize, SKColor Tint), byte[]> Rendered = new();
+
+		/// <summary>
+		/// Sets the accent colour the icons of the active window are drawn with; <see langword="null"/> is the grey
+		/// macOS uses for "Multicolour".
+		/// </summary>
+		/// <returns>Whether icons drawn before now have the wrong colour.</returns>
+		public static bool SetAccent(AppearanceColor? value)
+		{
+			var color = ToTint(value);
+			lock (accentGate)
+			{
+				var changed = accent is { } previous && previous != color;
+				accent = color;
+				return changed;
+			}
+		}
 
 		/// <summary>Returns Finder's sidebar icon (as PNG) for a well-known path, or <see langword="null"/>.</summary>
 		/// <param name="path">The folder the icon is for.</param>
@@ -55,12 +74,16 @@ namespace Files.Platform.MacOS
 			if (icon is null)
 				return null;
 
-			var key = (icon, pixelSize, windowActive);
+			SKColor tint;
+			lock (accentGate)
+				tint = TintFor(windowActive, accent ??= ToTint(MacOSSystemAppearanceService.ReadAccent()));
+
+			var key = (icon, pixelSize, tint);
 			if (Rendered.TryGetValue(key, out var rendered))
 				return rendered;
 
 			// A failed read is not kept, so the next request tries again
-			rendered = Recolor(MacOSFileIcon.ExtractImageFile(Resources + icon, pixelSize), TintFor(windowActive, Accent.Value));
+			rendered = Recolor(MacOSFileIcon.ExtractImageFile(Resources + icon, pixelSize), tint);
 			return rendered is null ? null : Rendered.GetOrAdd(key, rendered);
 		}
 
@@ -93,11 +116,8 @@ namespace Files.Platform.MacOS
 			return data?.ToArray() ?? png;
 		}
 
-		private static SKColor ReadAccentColor()
-		{
-			var accent = MacOSSystemAppearanceService.ReadAccent();
-			return accent is { } a ? new SKColor(a.R, a.G, a.B, a.A) : FallbackTint;
-		}
+		private static SKColor ToTint(AppearanceColor? accent)
+			=> accent is { } a ? new SKColor(a.R, a.G, a.B, a.A) : FallbackTint;
 
 		/// <summary>Returns the CoreTypes icon file name Finder uses for a well-known path, or <see langword="null"/>.</summary>
 		public static string? IconFileFor(string path)
