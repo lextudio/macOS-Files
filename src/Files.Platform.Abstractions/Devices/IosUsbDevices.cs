@@ -64,7 +64,8 @@ namespace Files.Platform.Abstractions.Devices
 		private static bool IsPhoneName(string product)
 			=> product.Contains("iPhone", StringComparison.OrdinalIgnoreCase) || product.Contains("iPod", StringComparison.OrdinalIgnoreCase);
 
-		// Returns the value of a `"name" = value` line with its quotes removed, or null for any other line.
+		// Returns the value of a `"name" = value` line without the quotes around it, or null for any other line.
+		// ioreg does not escape a quote inside a string, so only the outer pair is removed.
 		private static string? Property(string line, string name)
 		{
 			var trimmed = line.AsSpan().TrimStart(" |");
@@ -72,7 +73,11 @@ namespace Files.Platform.Abstractions.Devices
 				return null;
 
 			var rest = trimmed[(name.Length + 2)..].TrimStart();
-			return rest.StartsWith("=") ? rest[1..].Trim().Trim('"').ToString() : null;
+			if (!rest.StartsWith("="))
+				return null;
+
+			var value = rest[1..].Trim();
+			return (value.Length >= 2 && value[0] == '"' && value[^1] == '"' ? value[1..^1] : value).ToString();
 		}
 	}
 }

@@ -102,5 +102,20 @@ namespace Files.Platform.Tests.Devices
 
 			Assert.AreEqual(isPhone, IosUsbDevices.Parse(tree).Single().IsPhone);
 		}
+
+		[TestMethod]
+		[DataRow("\"Lex's \"iPad\"\"", "Lex's \"iPad\"")]
+		[DataRow("\"\"Work\" iPad\"", "\"Work\" iPad")]
+		[DataRow("\"\"", "")]
+		[DataRow("iPad", "iPad")]
+		public void OnlyTheOuterQuotesOfANameAreRemoved(string printed, string expected)
+		{
+			var tree = $"+-o iPad@00130000  <class IOUSBHostDevice, id 0x1, retain 3>\n    \"SupportsIPhoneOS\" = Yes\n    \"USB Product Name\" = {printed}\n";
+
+			var devices = IosUsbDevices.Parse(tree);
+
+			// A device without a name is not listed
+			Assert.AreEqual(expected, devices.Count == 0 ? "" : devices[0].Name);
+		}
 	}
 }

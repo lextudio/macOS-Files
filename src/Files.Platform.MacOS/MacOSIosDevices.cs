@@ -114,17 +114,19 @@ namespace Files.Platform.MacOS
 
 				// Drain both pipes while waiting; reading them one after the other can deadlock on a full pipe
 				var output = process.StandardOutput.ReadToEndAsync();
-				_ = process.StandardError.ReadToEndAsync();
+				_ = process.StandardError.ReadToEndAsync().ContinueWith(
+					static error => _ = error.Exception, TaskContinuationOptions.OnlyOnFaulted);
 
-				if (!process.WaitForExit(ReadTimeoutMilliseconds))
+				// The pipe can outlive ioreg when something else holds its write end, so the read has a limit too
+				if (!process.WaitForExit(ReadTimeoutMilliseconds) || !output.Wait(ReadTimeoutMilliseconds))
 				{
 					process.Kill(entireProcessTree: true);
 					return null;
 				}
 
-				return process.ExitCode == 0 ? output.GetAwaiter().GetResult() : null;
+				return process.ExitCode == 0 ? output.Result : null;
 			}
-			catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or System.IO.IOException or InvalidOperationException or NotSupportedException)
+			catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or System.IO.IOException or InvalidOperationException or NotSupportedException or AggregateException)
 			{
 				return null;
 			}
