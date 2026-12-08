@@ -2300,7 +2300,7 @@ namespace Files.App.ViewModels
 				{
 					FolderBackgroundImageSource = new BitmapImage
 					{
-						UriSource = new Uri(backgroundImage, UriKind.RelativeOrAbsolute),
+						UriSource = new Uri(new Uri(Path.Combine(WorkingDirectory ?? string.Empty, "desktop.ini")), backgroundImage),
 						CreateOptions = BitmapCreateOptions.IgnoreImageCache
 					};
 				}

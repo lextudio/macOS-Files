@@ -736,6 +736,10 @@ namespace Files.App.Utils.Storage
 					if (x[i] == y[i])
 						continue;
 
+					// Same as NaturalStringComparer: some cultures order CJK before Latin, unlike File Explorer
+					if (IsCjk(x[i]) != IsCjk(y[i]))
+						return IsCjk(x[i]) ? 1 : -1;
+
 					var charCompareResult = CompareCultureChars(x[i], y[i]);
 
 					if (charCompareResult != 0) return charCompareResult;
@@ -743,6 +747,9 @@ namespace Files.App.Utils.Storage
 
 				return x.Length.CompareTo(y.Length);
 			}
+
+			private static bool IsCjk(char c)
+				=> c is (>= '\u3040' and <= '\u312F') or (>= '\u3400' and <= '\u9FFF') or (>= '\uAC00' and <= '\uD7A3');
 
 			private int CompareCultureChars(char x, char y)
 			{

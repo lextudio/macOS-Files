@@ -383,7 +383,7 @@ namespace Files.App.Views.Layouts
 
 			if (textBox is not null && textBox.Parent is not null)
 			{
-				ListViewItem? listViewItem = FileList.ContainerFromItem(RenamingItem) as ListViewItem;
+				ListViewItem? listViewItem = (FileList.ContainerFromItem(RenamingItem) ?? FindRenameContainer(textBox)) as ListViewItem;
 				SyncContainerTheme(listViewItem);
 				if (listViewItem is null)
 					return;

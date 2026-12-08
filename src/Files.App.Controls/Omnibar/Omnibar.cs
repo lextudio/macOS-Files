@@ -285,7 +285,7 @@ namespace Files.App.Controls
 
 		public void ChooseSuggestionItem(object obj, bool isOriginatedFromArrowKey = false)
 		{
-			if (CurrentSelectedMode is null)
+			if (CurrentSelectedMode is null || obj is null)
 				return;
 
 			if (CurrentSelectedMode.UpdateTextOnSelect ||

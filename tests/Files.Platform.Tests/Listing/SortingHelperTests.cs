@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Files.App.Data.Enums;
@@ -45,6 +46,22 @@ namespace Files.Platform.Tests.Listing
 		[TestMethod]
 		public void Order_MatchesLegacyChain_ForNameAcrossPlacementsDirectionsAndSeeds()
 			=> AssertNewOrderMatchesLegacy(SortOption.Name);
+
+		[TestMethod]
+		public void Order_MatchesLegacyChain_ForNameUnderCultureThatOrdersCjkBeforeLatin()
+		{
+			// zh-CN collation puts CJK before or among Latin letters; both comparers must force CJK after Latin the same way
+			var previous = CultureInfo.CurrentCulture;
+			try
+			{
+				CultureInfo.CurrentCulture = new CultureInfo("zh-CN");
+				AssertNewOrderMatchesLegacy(SortOption.Name);
+			}
+			finally
+			{
+				CultureInfo.CurrentCulture = previous;
+			}
+		}
 
 		[TestMethod]
 		public void Order_MatchesLegacyChain_ForDateModified()
@@ -422,7 +439,7 @@ namespace Files.Platform.Tests.Listing
 			string[] stems =
 			{
 				"file", "File", "FILE", "doc", "Doc", "a", "A", "b", "B", "ab", "a-b", "a_b", "test", "test-1", "test_1",
-				"é", "É", "naïve", "NAÏVE", "straße", "STRASSE", "文件", "файл", "🙂", "2", "10", "010", "0010", "x",
+				"é", "É", "naïve", "NAÏVE", "straße", "STRASSE", "文件", "安", "ファイル", "파일", "z文", "файл", "🙂", "2", "10", "010", "0010", "x",
 				"-", "_", "a--b", "x-", "-x", "2024-01-02", "v1.2", "v1.10", "note (1)", "note (10)",
 			};
 			string[] extensions = { ".txt", ".TXT", ".csv", ".md", ".gz", ".tar.gz", "", ".bin", ".pdf", ".a.b.c", "." };
