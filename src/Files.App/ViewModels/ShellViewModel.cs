@@ -1063,8 +1063,9 @@ namespace Files.App.ViewModels
 		private static bool MatchesFilter(ListedItem item, string? filter)
 			=> string.IsNullOrEmpty(filter) || item.Name?.Contains(filter, StringComparison.OrdinalIgnoreCase) == true;
 
-		// Apply changes immediately after manipulating on filesAndFolders completed
-		public async Task ApplyFilesAndFoldersChangesAsync()
+		// Apply changes immediately after manipulating on filesAndFolders completed. Folder-open flushes raise
+		// incrementalChangeLimit so their sorted batch is published through per-item inserts instead of a Reset.
+		public async Task ApplyFilesAndFoldersChangesAsync(int? incrementalChangeLimit = null)
 		{
 			try
 			{
@@ -1098,7 +1099,7 @@ namespace Files.App.ViewModels
 							pendingSearchResults.Clear();
 
 							// A few watcher changes must not rebuild (and visibly blank) the whole list
-							if (TryApplyIncrementalDisplayChanges(displayedFilesAndFolders))
+							if (TryApplyIncrementalDisplayChanges(displayedFilesAndFolders, incrementalChangeLimit ?? MaxIncrementalChanges))
 							{
 								UpdateEmptyTextType();
 								UpdateNetworkAvailabilityInfoBar();
