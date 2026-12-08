@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Files.Platform.Abstractions.Recent;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml.Controls;
 using System.Collections.Specialized;
@@ -41,7 +42,19 @@ namespace Files.App.ViewModels.UserControls.Widgets
 		public bool IsRecentFilesDisabledInWindows
 		{
 			get => _IsRecentFilesDisabledInWindows;
-			set => SetProperty(ref _IsRecentFilesDisabledInWindows, value);
+			set
+			{
+				if (SetProperty(ref _IsRecentFilesDisabledInWindows, value))
+					IsRecentFilesListVisible = !value;
+			}
+		}
+
+		// The list is hidden while the privacy switch keeps recent files off; the warning InfoBar alone describes that state.
+		private bool _IsRecentFilesListVisible = true;
+		public bool IsRecentFilesListVisible
+		{
+			get => _IsRecentFilesListVisible;
+			private set => SetProperty(ref _IsRecentFilesListVisible, value);
 		}
 
 		// Constructor
@@ -66,8 +79,12 @@ namespace Files.App.ViewModels.UserControls.Widgets
 
 		public async Task RefreshWidgetAsync()
 		{
-			IsRecentFilesDisabledInWindows = !CheckIsRecentItemsEnabled();
-			await WindowsRecentItemsService.UpdateRecentFilesAsync();
+			// Off the UI thread: the session preference is read with a bounded gsettings call (once per process)
+			IsRecentFilesDisabledInWindows = !await Task.Run(CheckIsRecentItemsEnabled);
+
+			// While the privacy switch is off, the store is not read into the widget either
+			if (IsRecentFilesListVisible)
+				await WindowsRecentItemsService.UpdateRecentFilesAsync();
 		}
 
 
@@ -156,6 +173,15 @@ namespace Files.App.ViewModels.UserControls.Widgets
 
 				IsEmptyRecentFilesTextVisible = false;
 
+				// The privacy switch hides the list entirely: no store change may populate it — not even
+				// entries other applications wrote to the shared store while it stayed off. The store
+				// itself is left untouched; it belongs to other applications too.
+				if (RecentFilesListGate.Decide(!IsRecentFilesDisabledInWindows, e.Action) is RecentFilesListAction.ClearAndIgnore)
+				{
+					Items.Clear();
+					return;
+				}
+
 				switch (e.Action)
 				{
 					case NotifyCollectionChangedAction.Add:
@@ -241,8 +267,9 @@ namespace Files.App.ViewModels.UserControls.Widgets
 
 		public bool CheckIsRecentItemsEnabled()
 		{
-			// LINUX-TODO(recent): honour org.gnome.desktop.privacy remember-recent-files
-			return true;
+			// The GNOME privacy switch (org.gnome.desktop.privacy remember-recent-files) disables the widget;
+			// an unreadable or missing preference leaves it enabled.
+			return Ioc.Default.GetService<IRecentFilesPrivacy>()?.ShouldRecordRecentFiles() ?? true;
 		}
 
 		// Event methods

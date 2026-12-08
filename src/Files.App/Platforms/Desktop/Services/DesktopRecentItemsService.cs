@@ -17,14 +17,16 @@ namespace Files.App.Services.Desktop
 
 		private readonly IRecentFilesStore store;
 		private readonly IMimeTypeService mimeTypeService;
+		private readonly IRecentFilesPrivacy? privacy;
 		private readonly object gate = new();
 		private List<RecentItem> recentFiles = [];
 		private List<RecentItem> recentFolders = [];
 
-		public DesktopRecentItemsService(IRecentFilesStore store, IMimeTypeService mimeTypeService)
+		public DesktopRecentItemsService(IRecentFilesStore store, IMimeTypeService mimeTypeService, IRecentFilesPrivacy? privacy = null)
 		{
 			this.store = store;
 			this.mimeTypeService = mimeTypeService;
+			this.privacy = privacy;
 			store.Changed += (_, _) =>
 			{
 				_ = UpdateRecentFilesAsync();
@@ -53,6 +55,10 @@ namespace Files.App.Services.Desktop
 		public bool Add(string path)
 		{
 			if (string.IsNullOrEmpty(path) || !Path.IsPathRooted(path))
+				return false;
+
+			// The session privacy switch (org.gnome.desktop.privacy remember-recent-files) forbids recording
+			if (privacy is not null && !privacy.ShouldRecordRecentFiles())
 				return false;
 
 			string? mime = null;

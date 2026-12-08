@@ -44,6 +44,21 @@ namespace Files.App
 				var serviceProvider = AppLifecycleHelper.ConfigureHost(AppModel);
 				Ioc.Default.ConfigureServices(serviceProvider);
 
+				// Warm the once-per-process privacy preference off the UI thread: the first recorded file
+				// must not pay the bounded gsettings spawn on the UI thread when the Recent Files widget
+				// (the usual reader) is hidden. Not registered on macOS, so this is a no-op there.
+				_ = Task.Run(() =>
+				{
+					try
+					{
+						Ioc.Default.GetService<Files.Platform.Abstractions.Recent.IRecentFilesPrivacy>()?.ShouldRecordRecentFiles();
+					}
+					catch
+					{
+						// Fail-open: the first use retries the read lazily.
+					}
+				});
+
 				// TODO: Replace with DI
 				QuickAccessManager = Ioc.Default.GetRequiredService<QuickAccessManager>();
 				HistoryWrapper = Ioc.Default.GetRequiredService<StorageHistoryWrapper>();

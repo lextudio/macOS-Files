@@ -40,6 +40,7 @@ namespace Files.Platform.Linux
 			services.TryAddSingleton(sp => new FileManagerService(null, sp.GetRequiredService<LinuxSingleInstanceService>().Post));
 			services.TryAddSingleton<IFileTagsStore, XattrFileTagsStore>();
 			services.TryAddSingleton<IRecentFilesStore>(_ => new XbelRecentFilesStore(new XdgDirectories(System.Environment.GetEnvironmentVariable).DataHome));
+			services.TryAddSingleton<IRecentFilesPrivacy>(_ => new GSettingsRecentFilesPrivacy());
 			services.TryAddSingleton<INotificationService>(_ => new DBusNotificationService());
 			services.TryAddSingleton<IElevatedProcessRunner, ProcessElevatedRunner>();
 			services.TryAddSingleton<IExecutableLocator, PathExecutableLocator>();

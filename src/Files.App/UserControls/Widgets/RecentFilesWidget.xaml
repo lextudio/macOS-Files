@@ -32,9 +32,10 @@
 			TextAlignment="Center"
 			TextWrapping="WrapWholeWords" />
 
-		<!--  List of recent files  -->
+		<!--  List of recent files (hidden entirely while the privacy switch keeps recent files off)  -->
 		<ListView
 			x:Name="RecentFilesListView"
+			x:Load="{x:Bind ViewModel.IsRecentFilesListVisible, Mode=OneWay}"
 			HorizontalAlignment="Stretch"
 			VerticalAlignment="Stretch"
 			CanDragItems="True"
