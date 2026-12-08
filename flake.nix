@@ -20,15 +20,15 @@
            , enableRootActions ? false }:
             let
               # version and both hashes are rewritten by scripts/linux/update-nix-flake.sh
-              version = "0.1.0-alpha10";
+              version = "0.1.0-alpha11";
               base = "https://github.com/MemerGamer/LinuxFiles/releases/download/linux-v${version}";
               app = fetchurl {
                 url = "${base}/files-linux-x64.tar.gz";
-                hash = "sha256-jz3a0ybkOfYdP5DIsCatP+1bXTmTuJdfHwE6dJmZR6c=";
+                hash = "sha256-JNUaTgCAWjX4MLLd9GW3/wGT3w9IYO7L8ZuEplc0520=";
               };
               packaging = fetchurl {
                 url = "${base}/files-packaging.tar.gz";
-                hash = "sha256-r7UjsqX48TPwxompljGsE0xgglsT8RTsIOQYy442LZs=";
+                hash = "sha256-rD1CNWz10DkWX7Zm1W5A+OSpaQJl5O+j8kEjgpZsbvU=";
               };
               # Opened with dlopen at runtime, so autoPatchelf cannot discover them; added to every ELF file's runpath.
               runtimeLibs = [

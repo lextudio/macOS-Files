@@ -20,7 +20,7 @@ Eleventh public alpha, focused on folder-open, sort, filter and file-copy perfor
 ### Known limitations
 
 - Native Wayland is preferred. Set `UNO_SKIA_HOST=x11` to use X11/XWayland. Touch-started drags are untested, and Wayland has no link drag action.
-- Audio and video previews depend on mpv. HTML previews depend on WebKitGTK 4.1 and a working sandbox. The Nix flake includes both preview backends and pins alpha10 until the alpha11 tarballs and checksums are published.
+- Audio and video previews depend on mpv. HTML previews depend on WebKitGTK 4.1 and a working sandbox. The Nix flake includes both preview backends and pins alpha11.
 - AT-SPI accessibility and Mica/Acrylic are unavailable. Plain Nix installs, AppImage and Flatpak keep root actions disabled.
 
 See the [full release notes](docs/linux-port/release-notes/0.1.0-alpha11.md).

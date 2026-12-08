@@ -32,7 +32,7 @@
       <url type="details">https://github.com/MemerGamer/LinuxFiles/releases/tag/linux-v0.1.0-alpha11</url>
       <description>
         <p>Opening large folders, sorting, filtering, status-bar layout, relative date refreshes and Linux file copies (via reflink and copy_file_range) are faster, and select all, invert selection and clear selection use Uno 6.7.135-wayland.11 bulk range APIs on Linux. Cherry-picked fixes from upstream Files improve renaming, JFIF and TIF previews, Columns horizontal scrolling, split-pane navigation and Appearance settings, and remaining English strings now say Trash instead of Recycle Bin.</p>
-        <p>Lex (lextudio) expanded the macOS port with Finder-style Locations, iCloud Drive path and tab support, Bonjour SMB discovery, Time Machine sidebar progress, Trash without Full Disk Access, application bundle launching and title-bar tabs, plus unsigned macOS nightly builds; Linux remains the supported platform. The Nix flake pins alpha10 until the alpha11 tarballs and checksums are published.</p>
+        <p>Lex (lextudio) expanded the macOS port with Finder-style Locations, iCloud Drive path and tab support, Bonjour SMB discovery, Time Machine sidebar progress, Trash without Full Disk Access, application bundle launching and title-bar tabs, plus unsigned macOS nightly builds; Linux remains the supported platform. The Nix flake pins alpha11.</p>
       </description>
     </release>
     <release version="0.1.0-alpha10" date="2026-12-06" type="development">
