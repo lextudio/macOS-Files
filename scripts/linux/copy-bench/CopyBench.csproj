@@ -1,0 +1,23 @@
+<!--  Copyright (c) Files Community. Licensed under the MIT License.  -->
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--  Console harness for the headless copy benchmarks (scripts/linux/benchmark-copy.py). It calls
+          PosixFileOperationsService.CopyAsync directly, the code path behind copy/paste in the app, so
+          the numbers measure the copy implementation rather than the UI. Not referenced by any solution
+          or CI build; the benchmark workflow builds it on demand.  -->
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>$(BaseTargetFramework)</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <IsPackable>false</IsPackable>
+        <Configurations>Debug;Release</Configurations>
+        <Platforms>x86;x64;arm64</Platforms>
+        <RuntimeIdentifiers>linux-x64;linux-arm64</RuntimeIdentifiers>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\..\src\Files.Platform.Posix\Files.Platform.Posix.csproj" />
+    </ItemGroup>
+
+</Project>

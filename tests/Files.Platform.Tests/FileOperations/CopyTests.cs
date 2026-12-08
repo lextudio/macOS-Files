@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Files.Platform.Abstractions.FileOperations;
 using Files.Platform.Posix.FileOperations;
+using Files.Platform.Posix.Native;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace Files.Platform.Tests.FileOperations
@@ -19,6 +20,11 @@ namespace Files.Platform.Tests.FileOperations
 	public sealed class CopyTests : FileOperationsTestBase
 	{
 		private readonly IFileOperationsService _service = new PosixFileOperationsService();
+
+		// Simulated errnos for the kernel fast-copy injection hooks.
+		private const int Eopnotsupp = 95;
+		private const int Enosys = 38;
+		private const int Eintr = 4;
 
 		[TestMethod]
 		public async Task Copy_File_CopiesContentTimeAndMode()
@@ -443,6 +449,8 @@ namespace Files.Platform.Tests.FileOperations
 		{
 			var source = Path.Combine(Src, "big.bin");
 			File.WriteAllBytes(source, new byte[24 * 1024 * 1024]);
+			// The clone stage would finish atomically with a single progress report; force the chunked path so cancellation stays mid-file on every filesystem.
+			var service = new PosixFileOperationsService(null, new PosixFileOperationsHooks { CloneError = _ => Eopnotsupp });
 			using var cts = new CancellationTokenSource();
 			var progress = new SyncProgress(p =>
 			{
@@ -450,7 +458,7 @@ namespace Files.Platform.Tests.FileOperations
 					cts.Cancel();
 			});
 
-			var results = await _service.CopyAsync([source], Dst, new FileOperationOptions { Progress = progress }, cts.Token);
+			var results = await service.CopyAsync([source], Dst, new FileOperationOptions { Progress = progress }, cts.Token);
 
 			Assert.AreEqual(FileOperationStatus.Cancelled, results[0].Status);
 			Assert.IsEmpty(Directory.GetFileSystemEntries(Dst));
@@ -476,6 +484,7 @@ namespace Files.Platform.Tests.FileOperations
 			var source = Path.Combine(Src, "big.bin");
 			File.WriteAllBytes(source, new byte[16 * 1024 * 1024]);
 			var existing = Write(Path.Combine(Dst, "big.bin"), "precious");
+			var service = new PosixFileOperationsService(null, new PosixFileOperationsHooks { CloneError = _ => Eopnotsupp });
 			using var cts = new CancellationTokenSource();
 			var options = new FileOperationOptions
 			{
@@ -487,7 +496,7 @@ namespace Files.Platform.Tests.FileOperations
 				}),
 			};
 
-			var results = await _service.CopyAsync([source], Dst, options, cts.Token);
+			var results = await service.CopyAsync([source], Dst, options, cts.Token);
 
 			Assert.AreEqual(FileOperationStatus.Cancelled, results[0].Status);
 			Assert.AreEqual("precious", File.ReadAllText(existing));
@@ -537,6 +546,200 @@ namespace Files.Platform.Tests.FileOperations
 			Assert.AreEqual(last.ItemsTotal, last.ItemsProcessed);
 			Assert.AreEqual(8, last.BytesTotal);
 			Assert.AreEqual(8, last.BytesProcessed);
+		}
+
+		[TestMethod]
+		public async Task Copy_KernelFastPath_PreservesContentMetadataAndProgress()
+		{
+			var source = Path.Combine(Src, "large.bin");
+			var payload = new byte[17 * 1024 * 1024]; // Three 8 MiB copy_file_range chunks plus a remainder.
+			Random.Shared.NextBytes(payload);
+			File.WriteAllBytes(source, payload);
+			// Force the chunked stage of the chain so the test is deterministic on every filesystem (btrfs would take the atomic reflink).
+			var service = new PosixFileOperationsService(null, new PosixFileOperationsHooks { CloneError = _ => Eopnotsupp });
+			var time = new DateTime(2021, 3, 4, 5, 6, 7, DateTimeKind.Utc);
+			File.SetLastWriteTimeUtc(source, time);
+			File.SetUnixFileMode(source, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead);
+			var progress = new SyncProgress();
+
+			var results = await service.CopyAsync([source], Dst, new FileOperationOptions { Progress = progress });
+
+			Assert.IsTrue(results[0].Succeeded);
+			var destination = Path.Combine(Dst, "large.bin");
+			CollectionAssert.AreEqual(payload, File.ReadAllBytes(destination));
+			Assert.AreEqual(time, File.GetLastWriteTimeUtc(destination));
+			Assert.AreEqual(File.GetUnixFileMode(source), File.GetUnixFileMode(destination));
+			var last = progress.Reports[^1];
+			Assert.AreEqual(payload.Length, last.BytesTotal);
+			Assert.AreEqual(payload.Length, last.BytesProcessed);
+			Assert.IsGreaterThan(1, progress.Reports.Count, "chunked copies report progress per chunk");
+		}
+
+		[TestMethod]
+		public async Task Copy_ReflinkUnsupported_CopiesThroughCopyFileRangeWithPerChunkProgress()
+		{
+			var source = Path.Combine(Src, "chunked.bin");
+			var payload = new byte[25 * 1024 * 1024]; // Four 8 MiB copy_file_range chunks plus a remainder, so three intermediate reports exist even when the kernel fills every chunk.
+			Random.Shared.NextBytes(payload);
+			File.WriteAllBytes(source, payload);
+			// Forces the second stage of the chain on any filesystem; CI's ext4 has no reflink anyway.
+			var service = new PosixFileOperationsService(null, new PosixFileOperationsHooks { CloneError = _ => Eopnotsupp });
+			var progress = new SyncProgress();
+
+			var results = await service.CopyAsync([source], Dst, new FileOperationOptions { Progress = progress });
+
+			Assert.IsTrue(results[0].Succeeded);
+			CollectionAssert.AreEqual(payload, File.ReadAllBytes(Path.Combine(Dst, "chunked.bin")));
+			var partials = progress.Reports.Select(r => r.BytesProcessed).Where(bytes => bytes > 0 && bytes < payload.Length).Distinct().ToList();
+			Assert.IsGreaterThanOrEqualTo(3, partials.Count, "an 8 MiB chunked copy reports progress after every chunk");
+		}
+
+		[TestMethod]
+		public async Task Copy_KernelPrimitivesUnsupported_FallsBackToManagedLoop()
+		{
+			var source = Write(Path.Combine(Src, "managed.bin"), "managed loop");
+			File.SetUnixFileMode(source, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead);
+			var time = new DateTime(2019, 6, 7, 8, 9, 10, DateTimeKind.Utc);
+			File.SetLastWriteTimeUtc(source, time);
+			var service = new PosixFileOperationsService(null, new PosixFileOperationsHooks
+			{
+				CloneError = _ => Eopnotsupp,
+				CopyFileRangeError = _ => Enosys,
+			});
+
+			var results = await service.CopyAsync([source], Dst);
+
+			Assert.IsTrue(results[0].Succeeded);
+			var destination = Path.Combine(Dst, "managed.bin");
+			Assert.AreEqual("managed loop", File.ReadAllText(destination));
+			Assert.AreEqual(time, File.GetLastWriteTimeUtc(destination));
+			Assert.AreEqual(File.GetUnixFileMode(source), File.GetUnixFileMode(destination));
+		}
+
+		[TestMethod]
+		public async Task Copy_CopyFileRangeFailsAfterFirstChunk_FallsBackWithIdenticalContentAndTotals()
+		{
+			var source = Path.Combine(Src, "multi.bin");
+			var payload = new byte[17 * 1024 * 1024]; // Three 8 MiB copy_file_range chunks plus a remainder, so the failure lands mid-file.
+			Random.Shared.NextBytes(payload);
+			File.WriteAllBytes(source, payload);
+			var calls = 0;
+			var service = new PosixFileOperationsService(null, new PosixFileOperationsHooks
+			{
+				CloneError = _ => Eopnotsupp,
+				// The hook runs per chunk: the first call lets libc copy chunk 1, the second one fails as unsupported.
+				CopyFileRangeError = _ => ++calls == 2 ? Enosys : (int?)null,
+			});
+			var progress = new SyncProgress();
+
+			var results = await service.CopyAsync([source], Dst, new FileOperationOptions { Progress = progress });
+
+			Assert.IsTrue(results[0].Succeeded);
+			Assert.IsGreaterThan(1, calls, "the hook runs per chunk, so the failure can land after a successful chunk");
+			CollectionAssert.AreEqual(payload, File.ReadAllBytes(Path.Combine(Dst, "multi.bin")));
+			var last = progress.Reports[^1];
+			Assert.AreEqual(payload.Length, last.BytesTotal);
+			Assert.AreEqual(payload.Length, last.BytesProcessed);
+			Assert.IsTrue(progress.Reports.All(r => r.BytesProcessed <= r.BytesTotal), "rolling back the kernel progress must keep the reported totals exact");
+		}
+
+		[TestMethod]
+		public async Task Copy_CopyFileRangeInterruptedRepeatedly_BoundedRetriesThenManagedFallback()
+		{
+			var source = Path.Combine(Src, "eintr.bin");
+			var payload = new byte[17 * 1024 * 1024];
+			Random.Shared.NextBytes(payload);
+			File.WriteAllBytes(source, payload);
+			var calls = 0;
+			var service = new PosixFileOperationsService(null, new PosixFileOperationsHooks
+			{
+				CloneError = _ => Eopnotsupp,
+				// A persistent EINTR storm: the kernel path must give up after a bounded number of retries.
+				CopyFileRangeError = _ => { calls++; return Eintr; },
+			});
+			var progress = new SyncProgress();
+
+			var results = await service.CopyAsync([source], Dst, new FileOperationOptions { Progress = progress });
+
+			Assert.IsTrue(results[0].Succeeded, "a bounded interruption storm falls back instead of spinning forever");
+			Assert.IsGreaterThan(1, calls);
+			CollectionAssert.AreEqual(payload, File.ReadAllBytes(Path.Combine(Dst, "eintr.bin")));
+			var last = progress.Reports[^1];
+			Assert.AreEqual(payload.Length, last.BytesTotal);
+			Assert.AreEqual(payload.Length, last.BytesProcessed);
+		}
+
+		[TestMethod]
+		public async Task Copy_ZeroSizeButReadableSource_CopiesToEofInsteadOfPublishingEmpty()
+		{
+			// /proc files report statx Size 0 but are readable; the kernel path must not publish an empty copy.
+			// /proc/version is used because its content is static, unlike /proc/cpuinfo's volatile cpu MHz lines.
+			const string procFile = "/proc/version";
+			if (!File.Exists(procFile))
+				Assert.Inconclusive("No procfs on this machine; the zero-size-but-readable case is untested here.");
+
+			var expected = File.ReadAllBytes(procFile);
+			Assert.IsGreaterThan(0, expected.Length, "/proc/version unexpectedly empty; the case needs a readable zero-size file.");
+
+			var results = await _service.CopyAsync([procFile], Dst);
+
+			Assert.IsTrue(results[0].Succeeded);
+			CollectionAssert.AreEqual(expected, File.ReadAllBytes(Path.Combine(Dst, "version")));
+		}
+
+		[TestMethod]
+		public async Task Copy_ManagedFallback_CancelledMidFile_LeavesNoPartialFileAndSourceIntact()
+		{
+			var source = Path.Combine(Src, "big.bin");
+			File.WriteAllBytes(source, new byte[24 * 1024 * 1024]);
+			var service = new PosixFileOperationsService(null, new PosixFileOperationsHooks
+			{
+				CloneError = _ => Eopnotsupp,
+				CopyFileRangeError = _ => Enosys,
+			});
+			using var cts = new CancellationTokenSource();
+			var progress = new SyncProgress(p =>
+			{
+				if (p.BytesProcessed > 0 && p.BytesProcessed < p.BytesTotal)
+					cts.Cancel();
+			});
+
+			var results = await service.CopyAsync([source], Dst, new FileOperationOptions { Progress = progress }, cts.Token);
+
+			Assert.AreEqual(FileOperationStatus.Cancelled, results[0].Status);
+			Assert.IsEmpty(Directory.GetFileSystemEntries(Dst));
+			Assert.AreEqual(24 * 1024 * 1024, new FileInfo(source).Length);
+		}
+
+		[TestMethod]
+		public async Task Copy_Reflink_ClonesCorrectlyWhenTheFilesystemSupportsIt()
+		{
+			// Opportunistic: btrfs/XFS filesystems take the FICLONE stage; ext4 runners cannot and skip.
+			var probe = Write(Path.Combine(Src, "reflink-probe"), "probe");
+			var probeOutput = Path.Combine(Src, "reflink-probe-out");
+			using (var probeIn = new FileStream(probe, FileMode.Open, FileAccess.Read))
+			using (var probeOut = new FileStream(probeOutput, FileMode.CreateNew, FileAccess.Write))
+			{
+				if (!PosixNative.TryCloneFile((int)probeIn.SafeFileHandle.DangerousGetHandle(), (int)probeOut.SafeFileHandle.DangerousGetHandle(), null, out _))
+					Assert.Inconclusive("The filesystem behind the test folders does not support reflinks; the FICLONE stage is untested here.");
+			}
+
+			var source = Path.Combine(Src, "clone.bin");
+			var payload = new byte[3 * 1024 * 1024 + 11];
+			Random.Shared.NextBytes(payload);
+			File.WriteAllBytes(source, payload);
+			var time = new DateTime(2022, 8, 9, 10, 11, 12, DateTimeKind.Utc);
+			File.SetLastWriteTimeUtc(source, time);
+			var progress = new SyncProgress();
+
+			var results = await _service.CopyAsync([source], Dst, new FileOperationOptions { Progress = progress });
+
+			Assert.IsTrue(results[0].Succeeded);
+			var destination = Path.Combine(Dst, "clone.bin");
+			CollectionAssert.AreEqual(payload, File.ReadAllBytes(destination));
+			Assert.AreEqual(time, File.GetLastWriteTimeUtc(destination));
+			Assert.AreEqual(File.GetUnixFileMode(source), File.GetUnixFileMode(destination));
+			Assert.IsGreaterThanOrEqualTo(1, progress.Reports.Count(r => r.BytesProcessed >= payload.Length), "a reflink reports the whole size at once");
 		}
 	}
 }

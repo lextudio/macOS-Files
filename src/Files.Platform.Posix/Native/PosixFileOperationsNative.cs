@@ -215,6 +215,83 @@ namespace Files.Platform.Posix.Native
 				throw CreateException(Marshal.GetLastPInvokeError(), displayPath);
 		}
 
+		// Fast-copy primitives (Linux). Failures only pick the next stage of the copy chain (reflink, copy_file_range,
+		// managed loop), so these return errno instead of throwing. macOS short-circuits both stages to "unsupported"
+		// (FICLONE's request code is Linux-only and Darwin's variadic ioctl cannot be invoked through a fixed
+		// signature; copy_file_range does not exist on Darwin), so macOS copies keep the managed loop.
+
+		private const int FicloneRequest = 0x40049409; // _IOW(0x94, 9, int): clone the whole source file.
+		private const long CopyFileRangeMaxCount = 0x7ffff000; // Per-call limit from copy_file_range(2).
+		private const int ENOSYS = 38;
+		private const int EOPNOTSUPP = 95;
+
+		/// <summary>Whole-file reflink clone (ioctl FICLONE). False with errno on failure; the destination is left unchanged.</summary>
+		public static bool TryCloneFile(int sourceFd, int destinationFd, int? injectedError, out int errno)
+		{
+			if (injectedError is { } error)
+			{
+				errno = error;
+				return false;
+			}
+
+			if (s_isMacOS)
+			{
+				errno = EOPNOTSUPP;
+				return false;
+			}
+
+			errno = ioctl(destinationFd, FicloneRequest, sourceFd) == 0 ? 0 : Marshal.GetLastPInvokeError();
+			return errno == 0;
+		}
+
+		/// <summary>
+		/// One in-kernel chunk copy (copy_file_range) at explicit offsets. Returns -1 with errno on failure,
+		/// 0 at the end of the source, otherwise the bytes copied (short copies are possible and expected).
+		/// </summary>
+		public static unsafe long TryCopyFileRange(int sourceFd, ref long sourceOffset, int destinationFd, ref long destinationOffset, long count, int? injectedError, out int errno)
+		{
+			if (injectedError is { } error)
+			{
+				errno = error;
+				return -1;
+			}
+
+			if (s_isMacOS)
+			{
+				errno = ENOSYS;
+				return -1;
+			}
+
+			try
+			{
+				var source = sourceOffset;
+				var destination = destinationOffset;
+				var copied = (long)copy_file_range(sourceFd, &source, destinationFd, &destination, (nuint)Math.Min(count, CopyFileRangeMaxCount), 0);
+				if (copied < 0)
+				{
+					errno = Marshal.GetLastPInvokeError();
+					return -1;
+				}
+
+				sourceOffset = source;
+				destinationOffset = destination;
+				errno = 0;
+				return copied;
+			}
+			catch (EntryPointNotFoundException)
+			{
+				errno = ENOSYS; // libc without the symbol (glibc < 2.28): the managed loop takes over.
+				return -1;
+			}
+		}
+
+		[LibraryImport("libc", SetLastError = true)]
+		private static partial int ioctl(int fd, ulong request, int arg);
+
+		// ssize_t: pointer-sized signed, like readlinkat in PosixNative.cs.
+		[LibraryImport("libc", SetLastError = true)]
+		private static unsafe partial nint copy_file_range(int fdIn, long* offsetIn, int fdOut, long* offsetOut, nuint count, uint flags);
+
 		[LibraryImport("libc", EntryPoint = "linkat", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
 		private static partial int linkat(int sourceFd, string source, int destinationFd, string destination, int flags);
 

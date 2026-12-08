@@ -25,6 +25,12 @@ namespace Files.Platform.Posix.FileOperations
 		/// <summary>Returns an errno to simulate a fallback hardlink failure, or null to invoke libc.</summary>
 		public Func<string, string, int?>? LinkError { get; init; }
 
+		/// <summary>Returns an errno to simulate a reflink (FICLONE) failure, or null to invoke ioctl.</summary>
+		public Func<string, int?>? CloneError { get; init; }
+
+		/// <summary>Returns an errno to simulate a copy_file_range failure, or null to invoke libc.</summary>
+		public Func<string, int?>? CopyFileRangeError { get; init; }
+
 		/// <summary>Returns an errno to simulate fallback source removal or rollback failure, or null to invoke libc.</summary>
 		public Func<string, int?>? RenameUnlinkError { get; init; }
 

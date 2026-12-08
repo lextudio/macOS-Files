@@ -1,0 +1,89 @@
+# Copyright (c) Files Community
+# Licensed under the MIT License.
+
+# Headless copy benchmarks for the Linux file-operations service (scripts/linux/benchmark-copy.py,
+# scripts/linux/copy-bench, docs/linux-port/investigations/copy-benchmarks.md). One matrix job per
+# benchmark; every job measures the origin/main copy path ("before") and this branch ("after") with
+# the same harness and prints both into the job summary. The ~1 GiB fixture is created on the runner
+# only and never leaves it. Runner numbers are not comparable with local machines.
+
+name: Copy benchmarks (Linux, headless)
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches:
+      - 'bench/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: copy-benchmark
+  cancel-in-progress: false
+
+jobs:
+
+  benchmark:
+
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        benchmark: [copy-2k-small, copy-1g]
+
+    steps:
+
+    - name: Checkout the repository
+      uses: actions/checkout@v6
+      with:
+        fetch-depth: 0
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v5
+      with:
+        global-json-file: global.json
+
+    - name: Cache NuGet packages
+      uses: actions/cache@v4
+      with:
+        path: ~/.nuget/packages
+        key: ${{ runner.os }}-nuget-copy-bench-${{ hashFiles('**/Directory.Packages.props', 'Directory.Build.props') }}
+        restore-keys: |
+          ${{ runner.os }}-nuget-
+
+    - name: Resolve the origin/main benchmark baseline
+      id: baseline
+      run: echo "sha=$(git merge-base HEAD origin/main)" >> "$GITHUB_OUTPUT"
+
+    - name: Build the harness against origin/main (before)
+      run: |
+        git checkout "${{ steps.baseline.outputs.sha }}" -- src
+        dotnet build scripts/linux/copy-bench/CopyBench.csproj -c Release -m:1 /nodeReuse:false
+
+    - name: Run the ${{ matrix.benchmark }} benchmark (before)
+      run: python3 scripts/linux/benchmark-copy.py --benchmark ${{ matrix.benchmark }} --copybench scripts/linux/copy-bench/bin/Release/net10.0/CopyBench --label before --output /tmp/lf-bench/out
+
+    - name: Build the harness against this branch (after)
+      run: |
+        git checkout HEAD -- src
+        dotnet build scripts/linux/copy-bench/CopyBench.csproj -c Release -m:1 /nodeReuse:false
+
+    - name: Run the ${{ matrix.benchmark }} benchmark (after)
+      run: python3 scripts/linux/benchmark-copy.py --benchmark ${{ matrix.benchmark }} --copybench scripts/linux/copy-bench/bin/Release/net10.0/CopyBench --label after --output /tmp/lf-bench/out
+
+    - name: Summarise into the job summary
+      if: always()
+      run: python3 scripts/linux/benchmark-copy.py --benchmark ${{ matrix.benchmark }} --summarize --output /tmp/lf-bench/out >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Upload benchmark evidence
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ matrix.benchmark }}
+        path: |
+          /tmp/lf-bench/out/*-copybench.log
+          /tmp/lf-bench/out/*/run-*/timing.jsonl
+          /tmp/lf-bench/out/summary.md
+        if-no-files-found: warn
