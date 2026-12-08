@@ -3,6 +3,7 @@
 
 using System;
 using System.IO;
+using Files.Platform.Abstractions.Appearance;
 using Files.Platform.MacOS;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SkiaSharp;
@@ -141,15 +142,67 @@ namespace Files.Platform.Tests.Sidebar
 		}
 
 		[TestMethod]
+		[DoNotParallelize]
 		public void RenderingTheSameIconAgainReusesTheResult()
 		{
 			if (!OperatingSystem.IsMacOS())
 				Assert.Inconclusive("CoreTypes icons are macOS only.");
 
 			var downloads = Path.Combine(Home, "Downloads");
+			MacOSSidebarIcons.SetAccent(new AppearanceColor(255, 0, 0));
 
 			Assert.AreSame(MacOSSidebarIcons.Render(downloads, 20, windowActive: false), MacOSSidebarIcons.Render(downloads, 20, windowActive: false));
 			Assert.AreNotSame(MacOSSidebarIcons.Render(downloads, 20, windowActive: false), MacOSSidebarIcons.Render(downloads, 20));
+		}
+
+		[TestMethod]
+		[DoNotParallelize]
+		public void ANewAccentColourRedrawsTheIconOfTheActiveWindowOnly()
+		{
+			if (!OperatingSystem.IsMacOS())
+				Assert.Inconclusive("CoreTypes icons are macOS only.");
+
+			var downloads = Path.Combine(Home, "Downloads");
+			MacOSSidebarIcons.SetAccent(new AppearanceColor(255, 0, 0));
+			var red = MacOSSidebarIcons.Render(downloads, 20);
+			var grey = MacOSSidebarIcons.Render(downloads, 20, windowActive: false);
+
+			Assert.IsFalse(MacOSSidebarIcons.SetAccent(new AppearanceColor(255, 0, 0)), "The same colour is not a change.");
+			Assert.IsTrue(MacOSSidebarIcons.SetAccent(new AppearanceColor(0, 0, 255)));
+
+			var blue = MacOSSidebarIcons.Render(downloads, 20);
+			Assert.IsNotNull(blue);
+			Assert.AreNotSame(red, blue);
+			Assert.AreSame(grey, MacOSSidebarIcons.Render(downloads, 20, windowActive: false));
+
+			using var bitmap = SKBitmap.Decode(blue);
+			var opaque = 0;
+			for (var y = 0; y < bitmap.Height; y++)
+			for (var x = 0; x < bitmap.Width; x++)
+			{
+				var pixel = bitmap.GetPixel(x, y);
+				if (pixel.Alpha < 192)
+					continue;
+
+				opaque++;
+				Assert.IsTrue(pixel.Blue > 180 && pixel.Red < 40 && pixel.Green < 40, $"{pixel} is not blue");
+			}
+
+			Assert.IsTrue(opaque > 0, "The glyph has no opaque pixels.");
+		}
+
+		[TestMethod]
+		[DoNotParallelize]
+		public void NoAccentColourIsDrawnGrey()
+		{
+			if (!OperatingSystem.IsMacOS())
+				Assert.Inconclusive("CoreTypes icons are macOS only.");
+
+			// "Multicolour" has no accent colour: the active icon is then the same grey one as the inactive icon
+			var downloads = Path.Combine(Home, "Downloads");
+			MacOSSidebarIcons.SetAccent(null);
+
+			Assert.AreSame(MacOSSidebarIcons.Render(downloads, 20, windowActive: false), MacOSSidebarIcons.Render(downloads, 20));
 		}
 	}
 }
