@@ -4,6 +4,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Windows.Foundation;
 using WinRT;
 
 namespace Files.App.UserControls
@@ -31,6 +32,9 @@ namespace Files.App.UserControls
 		private double _lastEncodingIconWidth = 32d;
 
 		private bool _remeasureQueued;
+
+		// Constraint from the last real measure pass; reused to remeasure only this bar
+		private Size _lastMeasureConstraint = new(double.PositiveInfinity, double.PositiveInfinity);
 
 		public ICommandManager Commands { get; } = Ioc.Default.GetRequiredService<ICommandManager>();
 
@@ -69,6 +73,12 @@ namespace Files.App.UserControls
 		public StatusBar()
 		{
 			InitializeComponent();
+		}
+
+		protected override Size MeasureOverride(Size availableSize)
+		{
+			_lastMeasureConstraint = availableSize;
+			return base.MeasureOverride(availableSize);
 		}
 
 		public Visibility ToVisibility(bool value)
@@ -116,14 +126,19 @@ namespace Files.App.UserControls
 				if (!IsLoaded)
 					return;
 
-				// UpdateLayout throws COMException when the pane hosting the bar is being
+				// Measuring throws COMException when the pane hosting the bar is being
 				// torn down; skipping leaves the bar in its previous, still-valid state
 				SafetyExtensions.IgnoreExceptions(() =>
 				{
 					// Reveal everything to measure the new content, then re-decide;
 					// no frame renders in between
 					VisualStateManager.GoToState(this, _stateNames[0], false);
-					UpdateLayout();
+					// Measuring this bar alone refreshes the panels' DesiredSize, which is all
+					// UpdateResponsiveState reads; the global UpdateLayout() that used to run here laid
+					// out the whole window (~165-230 ms per navigation, see
+					// docs/linux-port/investigations/ui-slowness.md). Arranging is left to the regular
+					// frame, so the visible result is unchanged.
+					Measure(_lastMeasureConstraint);
 					UpdateResponsiveState();
 				}, App.Logger);
 			});
