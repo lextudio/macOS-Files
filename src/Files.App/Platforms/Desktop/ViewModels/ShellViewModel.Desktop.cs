@@ -14,6 +14,7 @@ using Files.Platform.Posix.Watching;
 using Files.Shared.Helpers;
 using Microsoft.Extensions.Logging;
 using OwlCore.Storage;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using Windows.Storage;
@@ -105,6 +106,7 @@ namespace Files.App.ViewModels
 			await Task.Run(async () =>
 			{
 				var pending = new List<ListedItem>();
+				var listed = new List<ListedItem>();
 				var firstFlushDone = false;
 				var lastFlush = Stopwatch.StartNew();
 
@@ -117,7 +119,6 @@ namespace Files.App.ViewModels
 						continue;
 
 					var item = CreateDesktopListedItem(entry);
-					try { item.PreloadedIconData = await iconCache.GetIconAsync(item.ItemPath, item.FileExtension, entry.IsDirectory, iconSize); } catch (Exception ex) { App.Logger.LogWarning(ex, "Could not load icon for {Path}", item.ItemPath); }
 					pending.Add(item);
 
 					if ((!firstFlushDone && pending.Count >= 25) || (firstFlushDone && lastFlush.ElapsedMilliseconds > 500))
@@ -125,6 +126,7 @@ namespace Files.App.ViewModels
 						firstFlushDone = true;
 						lastFlush.Restart();
 						filesAndFolders.AddRange(pending);
+						listed.AddRange(pending);
 						pending.Clear();
 
 						if (filesAndFolders.Count <= 10_000)
@@ -139,6 +141,8 @@ namespace Files.App.ViewModels
 					return;
 
 				filesAndFolders.AddRange(pending);
+				listed.AddRange(pending);
+				pending.Clear();
 
 				await OrderFilesAndFoldersAsync();
 				await ApplyFilesAndFoldersChangesAsync();
@@ -153,6 +157,9 @@ namespace Files.App.ViewModels
 					GetDesktopIniFileData();
 					CheckForBackgroundImage();
 				}, Microsoft.UI.Dispatching.DispatcherQueuePriority.Low);
+
+				// The listing is out; its icons are filled in afterwards so the first flush no longer waits on them
+				await HydrateDesktopIconsAsync(listed, iconCache, iconSize, cancellationToken);
 			}, cancellationToken);
 
 			if (cancellationToken.IsCancellationRequested)
@@ -160,6 +167,76 @@ namespace Files.App.ViewModels
 
 			IsLocationUnavailable = false;
 			return 3;
+		}
+
+		// Icons are resolved after the listing has been published: items of a folder mostly share a handful of
+		// per-extension/theme icons, so each distinct icon is fetched once instead of once per item, a few
+		// cold theme lookups run at a time, and the results are painted on the UI thread in batches. A pass
+		// that loses the race against a new navigation stops before painting: every step observes the
+		// enumeration's token, so a stale folder's items are never written.
+		private async Task HydrateDesktopIconsAsync(List<ListedItem> items, IIconCacheService iconCache, uint iconSize, CancellationToken cancellationToken)
+		{
+			using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("icon-hydration");
+
+			try
+			{
+				// Group by the icon cache key (folder flag plus lowercased extension); one lookup serves the whole group
+				var groups = new Dictionary<(bool IsFolder, string? Extension), List<ListedItem>>();
+				foreach (var item in items)
+				{
+					var key = (item.IsFolder, item.FileExtension);
+					if (!groups.TryGetValue(key, out var group))
+						groups[key] = group = new List<ListedItem>();
+					group.Add(item);
+				}
+
+				var icons = new ConcurrentDictionary<(bool IsFolder, string? Extension), byte[]?>();
+
+				// A cold lookup reads and rasterizes the theme entry; a few at a time overlap that cost without flooding the disks
+				await Parallel.ForEachAsync(groups.Keys,
+					new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken },
+					async (key, _) =>
+					{
+						var sample = groups[key][0];
+						try { icons[key] = await iconCache.GetIconAsync(sample.ItemPath, key.Extension, key.IsFolder, iconSize); }
+						catch (Exception ex) { App.Logger.LogWarning(ex, "Could not load icon for {Path}", sample.ItemPath); }
+					});
+
+				if (cancellationToken.IsCancellationRequested || isDisposed)
+					return;
+
+				// Batches give the UI thread back to input and rendering between them; the decode runs once per
+				// key through the image cache. FileImage is set directly because rows realized before hydration
+				// never run the realization-time icon load (it needs PreloadedIconData to be set already)
+				const int PaintBatchSize = 500;
+				for (var offset = 0; offset < items.Count && !cancellationToken.IsCancellationRequested && !isDisposed; offset += PaintBatchSize)
+				{
+					var batch = items.GetRange(offset, Math.Min(PaintBatchSize, items.Count - offset));
+					await dispatcherQueue.EnqueueOrInvokeAsync(async () =>
+					{
+						foreach (var item in batch)
+						{
+							if (icons.TryGetValue((item.IsFolder, item.FileExtension), out var icon))
+								item.PreloadedIconData = icon;
+
+							if (item.FileImage is null)
+							{
+								var image = await iconCache.GetIconImageAsync(item.ItemPath, item.FileExtension, item.IsFolder, iconSize);
+								if (image is not null && item.FileImage is null)
+									item.FileImage = image;
+							}
+						}
+					});
+				}
+			}
+			catch (OperationCanceledException)
+			{
+				// A superseded navigation keeps the pass unloaded
+			}
+			catch (Exception ex)
+			{
+				App.Logger.LogWarning(ex, "Could not load the icons of a folder listing");
+			}
 		}
 
 		/// <summary>
