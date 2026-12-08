@@ -55,6 +55,7 @@ namespace Files.App
 			{
 				_macCloseHooked = true;
 				AppWindow.Closing += OnMacAppWindowClosing;
+				Closed += (_, _) => AppWindow.Closing -= OnMacAppWindowClosing;
 			}
 			ChromeChanged?.Invoke(this, EventArgs.Empty);
 		}
