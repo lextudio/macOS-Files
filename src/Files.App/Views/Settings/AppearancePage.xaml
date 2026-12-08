@@ -182,7 +182,7 @@
 			<wctcontrols:SettingsExpander
 				HorizontalAlignment="Stretch"
 				Header="{helpers:ResourceString Key=BackgroundColor}"
-				IsExpanded="True">
+				IsExpanded="False">
 				<wctcontrols:SettingsExpander.HeaderIcon>
 					<FontIcon Glyph="&#xE771;" />
 				</wctcontrols:SettingsExpander.HeaderIcon>
