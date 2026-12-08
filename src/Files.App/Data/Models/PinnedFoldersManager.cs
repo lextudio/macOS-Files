@@ -156,33 +156,65 @@ namespace Files.App.Data.Models
 
 			try
 			{
-				var size = Files.Platform.MacOS.MacOSSidebarAppearance.IconPixelSize;
 				foreach (var item in PinnedFolderItems)
 				{
 					if (item is not LocationItem { Path: { Length: > 0 } path } locationItem)
 						continue;
 
-					var data = await Task.Run(() => Files.Platform.MacOS.MacOSSidebarIcons.Render(path, size, active));
-
 					// The window changed again while this pass ran: the newer pass draws the icons
 					if (isWindowActive != active)
 						return;
-					if (data is null)
-						continue;
 
-					await MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(async () =>
-					{
-						if (await data.ToBitmapAsync() is not { } bitmapImage || isWindowActive != active)
-							return;
-
-						locationItem.IconData = data;
-						locationItem.Icon = bitmapImage;
-					});
+					await RedrawItemIconAsync(locationItem, path, active);
 				}
 			}
 			catch (Exception ex)
 			{
 				App.Logger.LogWarning(ex, "Error redrawing the pinned folder icons");
+			}
+		}
+
+		/// <summary>
+		/// Renders the Finder sidebar icon of one pinned folder for the given window state and assigns it when
+		/// the window is still in that state and no newer load or redraw superseded this one. When the window
+		/// changed while the bitmap decoded, schedules another redraw in the tint that is current now, so an
+		/// item that is not in PinnedFolderItems yet is not left in the other state's tint. Does nothing when
+		/// the path has no Finder sidebar icon.
+		/// </summary>
+		private async Task RedrawItemIconAsync(LocationItem locationItem, string path, bool active)
+		{
+			try
+			{
+				var data = await Task.Run(() => Files.Platform.MacOS.MacOSSidebarIcons.Render(path, Files.Platform.MacOS.MacOSSidebarAppearance.IconPixelSize, active));
+				if (data is null)
+					return;
+
+				await MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(async () =>
+				{
+					// Claim the next generation, then decode: whatever assigns an icon to this item on the UI
+					// thread while the decode awaits bumps the generation too, so the stale assignment is dropped.
+					int generation = ++locationItem.FinderIconGeneration;
+					var bitmapImage = await data.ToBitmapAsync();
+
+					if (generation != locationItem.FinderIconGeneration)
+						return;
+
+					if (isWindowActive != active)
+					{
+						// The window changed while this bitmap decoded: the item may not be in PinnedFolderItems
+						// yet for SetWindowActiveAsync to redraw it, so redraw it here in the current tint.
+						await RedrawItemIconAsync(locationItem, path, isWindowActive);
+						return;
+					}
+
+					locationItem.IconData = data;
+					locationItem.Icon = bitmapImage;
+					locationItem.IconRenderedForActiveWindow = active;
+				});
+			}
+			catch (Exception ex)
+			{
+				App.Logger.LogWarning(ex, $"Error redrawing the icon for {path}");
 			}
 		}
 #endif
@@ -195,15 +227,12 @@ namespace Files.App.Data.Models
 #if DESKTOP_MACOS
 				// Use Finder's sidebar icons for the well-known folders (Desktop, Downloads, Applications, ...).
 				// Off the caller's thread: the first call spawns `defaults` and every call tints with Skia.
-				// Rendered again when the window changed meanwhile: this item may not be in the list yet for
-				// SetWindowActiveAsync to redraw it.
-				bool windowActive;
-				do
-				{
-					windowActive = isWindowActive;
-					result = await Task.Run(() => Files.Platform.MacOS.MacOSSidebarIcons.Render(path, Files.Platform.MacOS.MacOSSidebarAppearance.IconPixelSize, windowActive));
-				}
-				while (result is not null && windowActive != isWindowActive);
+				// The tint the icon is rendered for is checked again when it is assigned: the item is not in
+				// PinnedFolderItems yet for SetWindowActiveAsync to redraw it when the window changes meanwhile.
+				bool isFinderIcon = false;
+				bool windowActive = isWindowActive;
+				result = await Task.Run(() => Files.Platform.MacOS.MacOSSidebarIcons.Render(path, Files.Platform.MacOS.MacOSSidebarAppearance.IconPixelSize, windowActive));
+				isFinderIcon = result is not null;
 #endif
 				result ??= await FileThumbnailHelper.GetIconAsync(
 					path,
@@ -211,14 +240,43 @@ namespace Files.App.Data.Models
 					isFolder,
 					IconOptions.ReturnIconOnly | IconOptions.SkipSizeSnapping);
 
-				locationItem.IconData = result;
-
 				// Assign Icon on the UI thread: it raises PropertyChanged, which builds a XAML IconElement in a realized SidebarItem.
+				// IconData is assigned here too, together with Icon: this load runs concurrently with the
+				// SetWindowActiveAsync redraws, which store the other tint's bytes in IconData, so decoding the
+				// field here could decode those bytes instead of the ones this load rendered.
 				await MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(async () =>
 				{
-					var bitmapImage = await locationItem.IconData.ToBitmapAsync();
-					if (bitmapImage is not null)
-						locationItem.Icon = bitmapImage;
+#if DESKTOP_MACOS
+					if (isFinderIcon)
+					{
+						// Claim the next generation, then decode the bytes this load rendered: whatever assigns
+						// an icon to this item on the UI thread while the decode awaits bumps the generation too,
+						// so a redraw that landed in the meantime is not overwritten here.
+						int generation = ++locationItem.FinderIconGeneration;
+						var bitmapImage = await result.ToBitmapAsync();
+
+						if (generation != locationItem.FinderIconGeneration)
+							return;
+
+						if (windowActive != isWindowActive)
+						{
+							// The window changed while this icon loaded, before the item was added to the sidebar
+							// for SetWindowActiveAsync to redraw it: draw the icon in the tint that is current now.
+							await RedrawItemIconAsync(locationItem, path, isWindowActive);
+							return;
+						}
+
+						locationItem.IconData = result;
+						if (bitmapImage is not null)
+							locationItem.Icon = bitmapImage;
+						locationItem.IconRenderedForActiveWindow = windowActive;
+						return;
+					}
+#endif
+					var thumbnailImage = await result.ToBitmapAsync();
+					locationItem.IconData = result;
+					if (thumbnailImage is not null)
+						locationItem.Icon = thumbnailImage;
 				});
 			}
 			catch (Exception ex)
@@ -293,6 +351,17 @@ namespace Files.App.Data.Models
 			}
 
 			DataChanged?.Invoke(SectionType.Pinned, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, locationItem, insertIndex));
+
+#if DESKTOP_MACOS
+			// Same check as in AddAllItemsToSidebarAsync: the icon of the just added item may have loaded in
+			// the other state's tint while the item was not in PinnedFolderItems yet.
+			_ = MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(() =>
+			{
+				if (locationItem.IconRenderedForActiveWindow is { } renderedActive && renderedActive != isWindowActive
+					&& locationItem.Path is { Length: > 0 } path)
+					_ = RedrawItemIconAsync(locationItem, path, isWindowActive);
+			});
+#endif
 		}
 
 		/// <summary>
@@ -321,6 +390,22 @@ namespace Files.App.Data.Models
 
 			// One ordered Reset instead of per-item Add events, which can interleave on the dispatcher and land out of order.
 			DataChanged?.Invoke(SectionType.Pinned, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+
+#if DESKTOP_MACOS
+			// An item whose icon loaded while the window focus changed can still show the other state's tint:
+			// it was not in PinnedFolderItems for SetWindowActiveAsync to redraw it in time. The tint the icon
+			// was rendered for is recorded on the item, so redraw the items whose tint is not the one that is
+			// current now. Runs on the UI thread like the icon assignments.
+			await MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(() =>
+			{
+				foreach (var locationItem in locationItems)
+				{
+					if (locationItem.IconRenderedForActiveWindow is { } renderedActive && renderedActive != isWindowActive
+						&& locationItem.Path is { Length: > 0 } path)
+						_ = RedrawItemIconAsync(locationItem, path, isWindowActive);
+				}
+			});
+#endif
 		}
 
 		/// <summary>
