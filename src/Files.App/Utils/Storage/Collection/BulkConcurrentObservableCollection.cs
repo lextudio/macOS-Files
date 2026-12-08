@@ -410,22 +410,27 @@ namespace Files.App.Utils.Storage
 
 		public void AddRange(IEnumerable<T> items)
 		{
-			if (!items.Any())
+			if (items is ICollection<T> collectionItems ? collectionItems.Count == 0 : !items.Any())
 				return;
 
 			int count;
-			NotifyCollectionChangedEventArgs e;
+			NotifyCollectionChangedEventArgs? e = null;
 
 			lock (syncRoot)
 			{
 				count = collection.Count;
 				collection.AddRange(items);
 
-				e = new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, items.ToList(), count);
-				OnCollectionChanged(e);
+				// Avoid cloning items into a List<T> when bulk notifications are suppressed and groups do not consume e
+				if (!isBulkOperationStarted || IsGrouped)
+				{
+					e = new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, items.ToList(), count);
+					OnCollectionChanged(e);
+				}
 			}
 
-			UpdateGroups(e);
+			if (e is not null)
+				UpdateGroups(e);
 		}
 
 		public void InsertRange(int index, IEnumerable<T> items)

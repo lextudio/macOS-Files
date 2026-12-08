@@ -169,7 +169,7 @@ namespace Files.App.Helpers
 
 		public void AddRange(IEnumerable<T> items)
 		{
-			if (!items.Any())
+			if (items is ICollection<T> collectionItems ? collectionItems.Count == 0 : !items.Any())
 				return;
 
 			lock (syncRoot)

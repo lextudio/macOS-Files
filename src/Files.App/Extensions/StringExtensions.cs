@@ -58,30 +58,55 @@ namespace Files.App.Extensions
 
 		private static readonly ConcurrentDictionary<string, string> cachedResources = new();
 
-		private static readonly Dictionary<string, string> abbreviations = new()
+		private static readonly (string Key, string ResourceKey)[] abbreviationSpecs =
+		[
+			(ByteSize.KiloByteSymbol, Strings.KiloByteSymbol),
+			(ByteSize.MegaByteSymbol, Strings.MegaByteSymbol),
+			(ByteSize.GigaByteSymbol, Strings.GigaByteSymbol),
+			(ByteSize.TeraByteSymbol, Strings.TeraByteSymbol),
+			(ByteSize.PetaByteSymbol, Strings.PetaByteSymbol),
+			(ByteSize.BitSymbol, Strings.ByteSymbol),
+			(ByteSize.ByteSymbol, Strings.ByteSymbol)
+		];
+
+		private static (string Key, string Localized)[]? localizedAbbreviations;
+		private static string? zeroBinarySizeString;
+		private static string? zeroDecimalSizeString;
+
+		private static (string Key, string Localized)[] GetLocalizedAbbreviations()
 		{
-			{ ByteSize.KiloByteSymbol, Strings.KiloByteSymbol },
-			{ ByteSize.MegaByteSymbol, Strings.MegaByteSymbol },
-			{ ByteSize.GigaByteSymbol, Strings.GigaByteSymbol },
-			{ ByteSize.TeraByteSymbol, Strings.TeraByteSymbol },
-			{ ByteSize.PetaByteSymbol, Strings.PetaByteSymbol },
-			{ ByteSize.BitSymbol, Strings.ByteSymbol },
-			{ ByteSize.ByteSymbol, Strings.ByteSymbol }
-		};
+			var cached = Volatile.Read(ref localizedAbbreviations);
+			if (cached is not null)
+				return cached;
+
+			var built = new (string Key, string Localized)[abbreviationSpecs.Length];
+			for (var i = 0; i < abbreviationSpecs.Length; i++)
+				built[i] = (abbreviationSpecs[i].Key, abbreviationSpecs[i].ResourceKey.GetLocalizedResource());
+
+			Volatile.Write(ref localizedAbbreviations, built);
+			return built;
+		}
 
 		public static string ConvertSizeAbbreviation(this string value)
 		{
-			foreach (var item in abbreviations)
+			foreach (var (key, localized) in GetLocalizedAbbreviations())
 			{
-				value = value.Replace(item.Key, item.Value.GetLocalizedResource(), StringComparison.Ordinal);
+				if (!string.Equals(key, localized, StringComparison.Ordinal) && value.Contains(key, StringComparison.Ordinal))
+					value = value.Replace(key, localized, StringComparison.Ordinal);
 			}
 
 			return value;
 		}
 
 		public static string ToSizeString(this double size) => ByteSize.FromBytes(size).ToSizeString();
-		public static string ToSizeString(this long size) => ByteSize.FromBytes(size).ToSizeString();
-		public static string ToSizeString(this ulong size) => ByteSize.FromBytes(size).ToSizeString();
+		public static string ToSizeString(this long size) => size == 0
+			? (FoldersSettingsService.SizeUnitFormat is SizeUnitTypes.BinaryUnits
+				? (zeroBinarySizeString ??= ByteSize.FromBytes(0).ToBinaryString().ConvertSizeAbbreviation())
+				: (zeroDecimalSizeString ??= ByteSize.FromBytes(0).ToString().ConvertSizeAbbreviation()))
+			: ByteSize.FromBytes(size).ToSizeString();
+		public static string ToSizeString(this ulong size) => size == 0
+			? ToSizeString(0L)
+			: ByteSize.FromBytes(size).ToSizeString();
 		public static string ToSizeString(this decimal size) => ByteSize.FromBytes((double)size).ToSizeString();
 		public static string ToSizeString(this ByteSize size) => FoldersSettingsService.SizeUnitFormat is SizeUnitTypes.BinaryUnits
 			? size.ToBinaryString().ConvertSizeAbbreviation()
@@ -117,6 +142,9 @@ namespace Files.App.Extensions
 			{
 				ResourceLookup.Reset();
 				cachedResources.Clear();
+				Volatile.Write(ref localizedAbbreviations, null);
+				zeroBinarySizeString = null;
+				zeroDecimalSizeString = null;
 			}
 		}
 	}

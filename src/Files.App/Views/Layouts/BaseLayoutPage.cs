@@ -425,7 +425,10 @@ namespace Files.App.Views.Layouts
 		{
 			InvalidateContextMenuBuild();
 			if (ParentShellPageInstance?.ShellViewModel is { } shellViewModel)
+			{
 				shellViewModel.PropertyChanged -= ContextMenuContextChanged;
+				shellViewModel.DesktopIconsHydrated -= ShellViewModel_DesktopIconsHydrated;
+			}
 			ItemManipulationModel.RefreshItemsOpacityInvoked -= ItemManipulationModel_RefreshItemsOpacityInvoked;
 			jumpTimer?.Stop();
 			if (jumpTimer is not null)
@@ -706,6 +709,7 @@ namespace Files.App.Views.Layouts
 			SetSelectedItemsOnNavigation();
 
 			shellViewModel.PropertyChanged += ContextMenuContextChanged;
+			shellViewModel.DesktopIconsHydrated += ShellViewModel_DesktopIconsHydrated;
 			ItemContextMenuFlyout.Opening += ItemContextFlyout_Opening;
 			BaseContextMenuFlyout.Opening += BaseContextFlyout_Opening;
 
@@ -715,6 +719,25 @@ namespace Files.App.Views.Layouts
 			AddHandler(UIElement.ContextRequestedEvent, contextRequestedHandler, true);
 			ItemContextFlyoutHost.InvocationPointProvider = () => contextInvocationValid ? (this, contextInvocationPosition) : null;
 			BaseContextFlyoutHost.InvocationPointProvider = () => contextInvocationValid ? (this, contextInvocationPosition) : null;
+		}
+
+		[DynamicWindowsRuntimeCast(typeof(SelectorItem))]
+		private void ShellViewModel_DesktopIconsHydrated(
+			object? sender,
+			IReadOnlyDictionary<(bool IsFolder, string? Extension), Microsoft.UI.Xaml.Media.Imaging.BitmapImage> images)
+		{
+			if (isDisposed || ItemsControl?.ItemsPanelRoot is not { } panel)
+				return;
+
+			foreach (var child in panel.Children)
+			{
+				if (child is SelectorItem { Content: ListedItem item } &&
+					item.FileImage is null &&
+					images.TryGetValue((item.IsFolder, item.FileExtension), out var image))
+				{
+					item.FileImage = image;
+				}
+			}
 		}
 
 		private void OnContextRequestedForPlacement(UIElement sender, ContextRequestedEventArgs e)

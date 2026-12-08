@@ -4,6 +4,7 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Media.Imaging;
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 
 namespace Files.App.Services
@@ -58,6 +59,12 @@ namespace Files.App.Services
 				_imageCache.TryAdd(key, image);
 
 			return image;
+		}
+
+		public bool TryGetCachedIconImage(string? extension, bool isFolder, uint size, [NotNullWhen(true)] out BitmapImage? image)
+		{
+			var key = $"{(isFolder ? ":folder:" : (extension?.ToLowerInvariant() ?? ":noext:"))}:{size}";
+			return _imageCache.TryGetValue(key, out image);
 		}
 
 		public void Clear()

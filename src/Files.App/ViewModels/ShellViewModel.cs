@@ -193,6 +193,13 @@ namespace Files.App.ViewModels
 		/// </summary>
 		public event EventHandler<IReadOnlyList<ListedItem>>? DateDisplayItemsUpdated;
 
+		/// <summary>
+		/// Raised on the UI thread after desktop icon hydration has decoded the folder's distinct icons, so
+		/// already-realized rows can apply their cached <see cref="Microsoft.UI.Xaml.Media.Imaging.BitmapImage"/>
+		/// without iterating unrealized items on the UI thread.
+		/// </summary>
+		public event EventHandler<IReadOnlyDictionary<(bool IsFolder, string? Extension), Microsoft.UI.Xaml.Media.Imaging.BitmapImage>>? DesktopIconsHydrated;
+
 		public event EventHandler<List<ListedItem>>? OnSelectionRequestedEvent;
 
 		public string? WorkingDirectory { get; private set; }
@@ -1396,6 +1403,12 @@ namespace Files.App.ViewModels
 			{
 				// Fetched at the current layout's size and scale so the placeholder is pixel-identical to the final icon
 				var iconSize = GetPreloadIconSize();
+				if (dispatcherQueue.HasThreadAccess && iconCacheService.TryGetCachedIconImage(item.FileExtension, item.IsFolder, iconSize, out var cachedImage))
+				{
+					item.FileImage = cachedImage;
+					return;
+				}
+
 				await dispatcherQueue.EnqueueOrInvokeAsync(async () =>
 				{
 					if (item.FileImage is not null)

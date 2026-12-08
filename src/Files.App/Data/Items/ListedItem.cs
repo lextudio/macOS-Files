@@ -68,7 +68,7 @@ namespace Files.App.Utils
 					tooltipBuilder.Append($"{Environment.NewLine}{Strings.PropertyDimensionsColon.GetLocalizedResource()} {ImageDimensions}");
 				if (!string.IsNullOrWhiteSpace(MediaDuration))
 					tooltipBuilder.Append($"{Environment.NewLine}{Strings.PropertyDuration.GetLocalizedResource()}: {MediaDuration}");
-				if (SyncStatusUI.LoadSyncStatus)
+				if (syncStatusUI is { LoadSyncStatus: true })
 					tooltipBuilder.Append($"{Environment.NewLine}{Strings.StatusWithColon.GetLocalizedResource()} {syncStatusUI.SyncStatusString}");
 
 				return tooltipBuilder.ToString();
@@ -134,10 +134,10 @@ namespace Files.App.Utils
 			set => SetProperty(ref hasTags, value);
 		}
 
-		private CloudDriveSyncStatusUI syncStatusUI = new();
+		private CloudDriveSyncStatusUI? syncStatusUI;
 		public CloudDriveSyncStatusUI SyncStatusUI
 		{
-			get => syncStatusUI;
+			get => syncStatusUI ??= new();
 			set
 			{
 				// For some reason this being null will cause a crash with bindings
@@ -153,7 +153,7 @@ namespace Files.App.Utils
 		// This is used to avoid passing a null value to AutomationProperties.Name, which causes a crash
 		public string SyncStatusString
 		{
-			get => string.IsNullOrEmpty(SyncStatusUI?.SyncStatusString) ? Strings.CloudDriveSyncStatus_Unknown.GetLocalizedResource() : SyncStatusUI.SyncStatusString;
+			get => string.IsNullOrEmpty(syncStatusUI?.SyncStatusString) ? Strings.CloudDriveSyncStatus_Unknown.GetLocalizedResource() : syncStatusUI.SyncStatusString;
 		}
 
 		private BitmapImage? fileImage;
@@ -232,14 +232,11 @@ namespace Files.App.Utils
 				// macOS application bundles are folders but Finder hides the ".app" and shows the app icon.
 				var isAppBundle = OperatingSystem.IsMacOS() && PrimaryItemAttribute == StorageItemTypes.Folder &&
 					FileExtensionHelpers.IsAppBundleName(itemNameRaw);
-				if (PrimaryItemAttribute == StorageItemTypes.File || isAppBundle)
+				if ((PrimaryItemAttribute == StorageItemTypes.File && !UserSettingsService.FoldersSettingsService.ShowFileExtensions) || isAppBundle)
 				{
 					var nameWithoutExtension = Path.GetFileNameWithoutExtension(itemNameRaw);
-					if (!string.IsNullOrEmpty(nameWithoutExtension) &&
-						(isAppBundle || !UserSettingsService.FoldersSettingsService.ShowFileExtensions))
-					{
+					if (!string.IsNullOrEmpty(nameWithoutExtension))
 						return nameWithoutExtension;
-					}
 				}
 				return itemNameRaw;
 			}
@@ -303,24 +300,52 @@ namespace Files.App.Utils
 
 		public long FileSizeBytes { get; set; }
 
+		private bool hasPendingDateModified;
+		private bool hasPendingDateCreated;
+		private bool hasPendingDateAccessed;
+
 		private string? itemDateModified;
 		public string? ItemDateModified
 		{
-			get => itemDateModified;
+			get
+			{
+				if (itemDateModified is null && hasPendingDateModified)
+				{
+					itemDateModified = dateTimeFormatter.ToShortLabel(itemDateModifiedReal);
+					hasPendingDateModified = false;
+				}
+				return itemDateModified;
+			}
 			private set => SetProperty(ref itemDateModified, value);
 		}
 
 		private string? itemDateCreated;
 		public string? ItemDateCreated
 		{
-			get => itemDateCreated;
+			get
+			{
+				if (itemDateCreated is null && hasPendingDateCreated)
+				{
+					itemDateCreated = dateTimeFormatter.ToShortLabel(itemDateCreatedReal);
+					hasPendingDateCreated = false;
+				}
+				return itemDateCreated;
+			}
 			private set => SetProperty(ref itemDateCreated, value);
 		}
 
 		private string? itemDateAccessed;
 		public string? ItemDateAccessed
 		{
-			get => itemDateAccessed;
+			get
+			{
+				if (itemDateAccessed is null && hasPendingDateAccessed)
+				{
+					itemDateAccessed = dateTimeFormatter.ToShortLabel(itemDateAccessedReal);
+					hasPendingDateAccessed = false;
+				}
+				return itemDateAccessed;
+			}
 			private set => SetProperty(ref itemDateAccessed, value);
 		}
 
@@ -330,8 +355,10 @@ namespace Files.App.Utils
 			get => itemDateModifiedReal;
 			set
 			{
-				ItemDateModified = dateTimeFormatter.ToShortLabel(value);
 				itemDateModifiedReal = value;
+				hasPendingDateModified = true;
+				itemDateModified = null;
+				OnPropertyChanged(nameof(ItemDateModified));
 			}
 		}
 
@@ -341,8 +368,10 @@ namespace Files.App.Utils
 			get => itemDateCreatedReal;
 			set
 			{
-				ItemDateCreated = dateTimeFormatter.ToShortLabel(value);
 				itemDateCreatedReal = value;
+				hasPendingDateCreated = true;
+				itemDateCreated = null;
+				OnPropertyChanged(nameof(ItemDateCreated));
 			}
 		}
 
@@ -352,8 +381,10 @@ namespace Files.App.Utils
 			get => itemDateAccessedReal;
 			set
 			{
-				ItemDateAccessed = dateTimeFormatter.ToShortLabel(value);
 				itemDateAccessedReal = value;
+				hasPendingDateAccessed = true;
+				itemDateAccessed = null;
+				OnPropertyChanged(nameof(ItemDateAccessed));
 			}
 		}
 
@@ -486,15 +517,19 @@ namespace Files.App.Utils
 
 		public string? Key { get; set; }
 
-		public virtual bool IsRealChanges =>  ItemDateAccessed != dateTimeFormatter.ToShortLabel(ItemDateAccessedReal)
-			|| ItemDateCreated != dateTimeFormatter.ToShortLabel(ItemDateCreatedReal)
-			|| ItemDateModified != dateTimeFormatter.ToShortLabel(ItemDateModifiedReal);
+		public virtual bool IsRealChanges =>
+			(itemDateAccessed is not null && itemDateAccessed != dateTimeFormatter.ToShortLabel(ItemDateAccessedReal))
+			|| (itemDateCreated is not null && itemDateCreated != dateTimeFormatter.ToShortLabel(ItemDateCreatedReal))
+			|| (itemDateModified is not null && itemDateModified != dateTimeFormatter.ToShortLabel(ItemDateModifiedReal));
 
 		public virtual void UpdateReal()
 		{
-			ItemDateAccessed = dateTimeFormatter.ToShortLabel(ItemDateAccessedReal);
-			ItemDateCreated = dateTimeFormatter.ToShortLabel(ItemDateCreatedReal);
-			ItemDateModified = dateTimeFormatter.ToShortLabel(ItemDateModifiedReal);
+			if (itemDateAccessed is not null)
+				ItemDateAccessed = dateTimeFormatter.ToShortLabel(ItemDateAccessedReal);
+			if (itemDateCreated is not null)
+				ItemDateCreated = dateTimeFormatter.ToShortLabel(ItemDateCreatedReal);
+			if (itemDateModified is not null)
+				ItemDateModified = dateTimeFormatter.ToShortLabel(ItemDateModifiedReal);
 		}
 
 		/// <summary>
@@ -547,10 +582,19 @@ namespace Files.App.Utils
 		{
 		}
 
+		private bool hasPendingDateDeleted;
 		private string? itemDateDeleted;
 		public string? ItemDateDeleted
 		{
-			get => itemDateDeleted;
+			get
+			{
+				if (itemDateDeleted is null && hasPendingDateDeleted)
+				{
+					itemDateDeleted = dateTimeFormatter.ToShortLabel(itemDateDeletedReal);
+					hasPendingDateDeleted = false;
+				}
+				return itemDateDeleted;
+			}
 			private set
 			{
 				SetProperty(ref itemDateDeleted, value);
@@ -562,20 +606,23 @@ namespace Files.App.Utils
 			get => itemDateDeletedReal;
 			set
 			{
-				ItemDateDeleted = dateTimeFormatter.ToShortLabel(value);
 				itemDateDeletedReal = value;
+				hasPendingDateDeleted = true;
+				itemDateDeleted = null;
+				OnPropertyChanged(nameof(ItemDateDeleted));
 			}
 		}
 
 
 		public override bool IsRealChanges => base.IsRealChanges
-			|| ItemDateDeleted != dateTimeFormatter.ToShortLabel(ItemDateDeletedReal);
+			|| (itemDateDeleted is not null && itemDateDeleted != dateTimeFormatter.ToShortLabel(ItemDateDeletedReal));
 
 		public override void UpdateReal()
 		{
 			base.UpdateReal();
 
-			ItemDateDeleted = dateTimeFormatter.ToShortLabel(ItemDateDeletedReal);
+			if (itemDateDeleted is not null)
+				ItemDateDeleted = dateTimeFormatter.ToShortLabel(ItemDateDeletedReal);
 		}
 
 		public override DateTimeOffset? GetNextDateLabelChange(DateTimeOffset now)

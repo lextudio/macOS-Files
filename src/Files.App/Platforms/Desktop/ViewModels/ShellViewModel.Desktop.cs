@@ -121,48 +121,173 @@ namespace Files.App.ViewModels
 
 			await Task.Run(async () =>
 			{
+				const int SortChunkSize = 16_384;
 				var pending = new List<ListedItem>();
 				var listed = new List<ListedItem>();
 				var firstFlushDone = false;
 				var lastFlush = Stopwatch.StartNew();
+				var defaultFileType = Strings.File.GetLocalizedResource();
+				var extCache = new Dictionary<string, (string Ext, string ItemType)>(StringComparer.Ordinal);
+				var extLookup = extCache.GetAlternateLookup<ReadOnlySpan<char>>();
 
-				await foreach (var entry in enumerator.EnumerateAsync(path, new FileSystemEnumerationOptions { IncludeHidden = includeHidden }, cancellationToken))
+				var sortOption = folderSettings.DirectorySortOption;
+				var sortDirection = folderSettings.DirectorySortDirection;
+				var sortAlongside = folderSettings.SortDirectoriesAlongsideFiles;
+				var sortFilesFirst = folderSettings.SortFilesFirst;
+				var chunkTasks = new List<Task<SortingHelper.SortEntry[]>>();
+				var chunkedCount = 0;
+
+				var asyncEnum = enumerator.EnumerateBatchesAsync(
+					path,
+					new FileSystemEnumerationOptions { IncludeHidden = includeHidden, BatchSize = 512 },
+					cancellationToken).GetAsyncEnumerator(cancellationToken);
+
+				try
 				{
-					if (cancellationToken.IsCancellationRequested)
-						break;
-
-					if (entry.IsHidden && !includeHidden)
-						continue;
-
-					var item = CreateDesktopListedItem(entry);
-					pending.Add(item);
-
-					if ((!firstFlushDone && pending.Count >= 25) || (firstFlushDone && lastFlush.ElapsedMilliseconds > 500))
+					if (await asyncEnum.MoveNextAsync())
 					{
-						firstFlushDone = true;
-						lastFlush.Restart();
-						listed.AddRange(pending);
+						while (true)
+						{
+							var batch = asyncEnum.Current;
+							// Overlap reading the next batch from disk with constructing ListedItems for this batch
+							var nextBatchTask = asyncEnum.MoveNextAsync();
+							var nextCompleted = false;
 
-						// Sort only the new batch and merge it into the already-sorted listing instead of re-sorting
-						// everything published so far on every flush; the final flush below still runs the canonical
-						// full sort. The raised change limit publishes the batch through per-item inserts, which keep
-						// the already realized rows alive, instead of a Reset that re-realizes the viewport per flush.
-						SortAndMergeIntoListing(pending);
-						pending.Clear();
+							try
+							{
+								for (var i = 0; i < batch.Count; i++)
+								{
+									if (cancellationToken.IsCancellationRequested)
+										break;
 
-						await ApplyFilesAndFoldersChangesAsync(FlushIncrementalMaxChanges);
+									var entry = batch[i];
+									if (entry.IsHidden && !includeHidden)
+										continue;
+
+									var item = CreateDesktopListedItem(entry, defaultFileType, extLookup);
+									listed.Add(item);
+									pending.Add(item);
+								}
+
+								if (!cancellationToken.IsCancellationRequested)
+								{
+									if (!firstFlushDone && pending.Count >= 25)
+									{
+										firstFlushDone = true;
+										lastFlush.Restart();
+										SortAndMergeIntoListing(pending);
+										pending.Clear();
+
+										await ApplyFilesAndFoldersChangesAsync(FlushIncrementalMaxChanges);
+									}
+									else if (firstFlushDone && lastFlush.ElapsedMilliseconds > 500)
+									{
+										// Above 10k items, mid-load flushes would append unsorted items and trigger a
+										// full UI Reset every 500 ms, tearing down the viewport and stalling enumeration;
+										// wait for the canonical final sort unless enumeration is genuinely long (> 5 s).
+										if (filesAndFolders.Count + pending.Count <= 10_000 && pending.Count <= FlushIncrementalMaxChanges)
+										{
+											lastFlush.Restart();
+											SortAndMergeIntoListing(pending);
+											pending.Clear();
+
+											await ApplyFilesAndFoldersChangesAsync(FlushIncrementalMaxChanges);
+										}
+										else if (lastFlush.ElapsedMilliseconds > 5000)
+										{
+											lastFlush.Restart();
+											if (chunkedCount > 0)
+												filesAndFolders = new ConcurrentCollection<ListedItem>(listed);
+											else
+												filesAndFolders.AddRange(pending);
+											pending.Clear();
+
+											await ApplyFilesAndFoldersChangesAsync(FlushIncrementalMaxChanges);
+										}
+									}
+
+									// Sort completed 16k chunks on worker threads while subsequent batches read from disk
+									if (firstFlushDone && listed.Count - chunkedCount >= SortChunkSize)
+									{
+										var start = chunkedCount;
+										var count = listed.Count - start;
+										chunkedCount = listed.Count;
+										var slice = listed.GetRange(start, count);
+										chunkTasks.Add(Task.Run(() => SortingHelper.BuildAndSortChunk(
+											slice, start, sortOption, sortDirection, sortAlongside, sortFilesFirst), cancellationToken));
+										if (filesAndFolders.Count + pending.Count > 10_000)
+											pending.Clear();
+									}
+								}
+							}
+							finally
+							{
+								try
+								{
+									nextCompleted = await nextBatchTask;
+								}
+								catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+								{
+									nextCompleted = false;
+								}
+							}
+
+							if (cancellationToken.IsCancellationRequested || !nextCompleted)
+								break;
+						}
 					}
+				}
+				finally
+				{
+					await asyncEnum.DisposeAsync();
 				}
 
 				// A superseded navigation must not publish a partial listing
 				if (cancellationToken.IsCancellationRequested)
 					return;
 
-				filesAndFolders.AddRange(pending);
-				listed.AddRange(pending);
-				pending.Clear();
+				if (chunkTasks.Count > 0 &&
+					folderSettings.DirectorySortOption == sortOption &&
+					folderSettings.DirectorySortDirection == sortDirection &&
+					folderSettings.SortDirectoriesAlongsideFiles == sortAlongside &&
+					folderSettings.SortFilesFirst == sortFilesFirst)
+				{
+					SortingHelper.SortEntry[]? tailChunk = null;
+					if (listed.Count > chunkedCount)
+					{
+						var tailSlice = listed.GetRange(chunkedCount, listed.Count - chunkedCount);
+						tailChunk = SortingHelper.BuildAndSortChunk(
+							tailSlice, chunkedCount, sortOption, sortDirection, sortAlongside, sortFilesFirst);
+					}
 
-				await OrderFilesAndFoldersAsync();
+					var completedChunks = await Task.WhenAll(chunkTasks);
+					SortingHelper.SortEntry[][] allChunks;
+					if (tailChunk is not null)
+					{
+						allChunks = new SortingHelper.SortEntry[completedChunks.Length + 1][];
+						Array.Copy(completedChunks, allChunks, completedChunks.Length);
+						allChunks[^1] = tailChunk;
+					}
+					else
+					{
+						allChunks = completedChunks;
+					}
+
+					pending.Clear();
+					filesAndFolders = new ConcurrentCollection<ListedItem>(
+						SortingHelper.MergeSortedEntryChunks(allChunks, sortOption, sortDirection, sortAlongside, sortFilesFirst));
+				}
+				else
+				{
+					if (chunkedCount > 0)
+						filesAndFolders = new ConcurrentCollection<ListedItem>(listed);
+					else
+						filesAndFolders.AddRange(pending);
+					pending.Clear();
+
+					await OrderFilesAndFoldersAsync();
+				}
+
 				await ApplyFilesAndFoldersChangesAsync();
 
 				// Uno does not raise the container update callbacks that normally trigger this, so the status columns are filled in here
@@ -228,6 +353,17 @@ namespace Files.App.ViewModels
 			filesAndFolders = new ConcurrentCollection<ListedItem>(merged);
 		}
 
+		private sealed class IconKeyComparer : IEqualityComparer<(bool IsFolder, string? Extension)>
+		{
+			public static readonly IconKeyComparer Instance = new();
+
+			public bool Equals((bool IsFolder, string? Extension) x, (bool IsFolder, string? Extension) y)
+				=> x.IsFolder == y.IsFolder && string.Equals(x.Extension, y.Extension, StringComparison.OrdinalIgnoreCase);
+
+			public int GetHashCode((bool IsFolder, string? Extension) obj)
+				=> HashCode.Combine(obj.IsFolder, obj.Extension is null ? 0 : StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Extension));
+		}
+
 		// Icons are resolved after the listing has been published: items of a folder mostly share a handful of
 		// per-extension/theme icons, so each distinct icon is fetched once instead of once per item, a few
 		// cold theme lookups run at a time, and the results are painted on the UI thread in batches. A pass
@@ -239,25 +375,20 @@ namespace Files.App.ViewModels
 
 			try
 			{
-				// Group by the icon cache key (folder flag plus lowercased extension); one lookup serves the whole
-				// group, and grouping by the lowercased extension also merges .txt and .TXT into that one lookup
-				var groups = new Dictionary<(bool IsFolder, string? Extension), List<ListedItem>>();
+				// Keep one sample item per (IsFolder, Extension) key with case-insensitive extension matching,
+				// avoiding 100k ToLowerInvariant() string allocations and per-key item lists
+				var samples = new Dictionary<(bool IsFolder, string? Extension), ListedItem>(IconKeyComparer.Instance);
 				foreach (var item in items)
-				{
-					var key = (item.IsFolder, item.FileExtension?.ToLowerInvariant());
-					if (!groups.TryGetValue(key, out var group))
-						groups[key] = group = new List<ListedItem>();
-					group.Add(item);
-				}
+					samples.TryAdd((item.IsFolder, item.FileExtension), item);
 
-				var icons = new ConcurrentDictionary<(bool IsFolder, string? Extension), byte[]?>();
+				var icons = new ConcurrentDictionary<(bool IsFolder, string? Extension), byte[]?>(IconKeyComparer.Instance);
 
 				// A cold lookup reads and rasterizes the theme entry; a few at a time overlap that cost without flooding the disks
-				await Parallel.ForEachAsync(groups.Keys,
+				await Parallel.ForEachAsync(samples,
 					new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken },
-					async (key, _) =>
+					async (entry, _) =>
 					{
-						var sample = groups[key][0];
+						var (key, sample) = entry;
 						try { icons[key] = await iconCache.GetIconAsync(sample.ItemPath, key.Extension, key.IsFolder, iconSize); }
 						catch (Exception ex) { App.Logger.LogWarning(ex, "Could not load icon for {Path}", sample.ItemPath); }
 					});
@@ -265,33 +396,35 @@ namespace Files.App.ViewModels
 				if (cancellationToken.IsCancellationRequested || isDisposed)
 					return;
 
-				// Batches give the UI thread back to input and rendering between them; the decode runs once per
-				// key through the image cache. FileImage is set directly because rows realized before hydration
-				// never run the realization-time icon load (it needs PreloadedIconData to be set already)
-				const int PaintBatchSize = 500;
-				for (var offset = 0; offset < items.Count && !cancellationToken.IsCancellationRequested && !isDisposed; offset += PaintBatchSize)
+				// PreloadedIconData has no PropertyChanged notification, so populate it off the UI thread first
+				foreach (var item in items)
 				{
-					var batch = items.GetRange(offset, Math.Min(PaintBatchSize, items.Count - offset));
-					await dispatcherQueue.EnqueueOrInvokeAsync(async () =>
-					{
-						foreach (var item in batch)
-						{
-							// Stop painting as soon as the pass is stale; the rest of the batch is dropped
-							if (cancellationToken.IsCancellationRequested || isDisposed)
-								return;
+					if (cancellationToken.IsCancellationRequested || isDisposed)
+						return;
 
-							if (icons.TryGetValue((item.IsFolder, item.FileExtension?.ToLowerInvariant()), out var icon))
-								item.PreloadedIconData = icon;
-
-							if (item.FileImage is null)
-							{
-								var image = await iconCache.GetIconImageAsync(item.ItemPath, item.FileExtension, item.IsFolder, iconSize);
-								if (image is not null && item.FileImage is null)
-									item.FileImage = image;
-							}
-						}
-					});
+					if (icons.TryGetValue((item.IsFolder, item.FileExtension), out var icon))
+						item.PreloadedIconData = icon;
 				}
+
+				// Decode each distinct icon once on the UI thread instead of awaiting GetIconImageAsync per item,
+				// then notify the active layout so only already-realized rows update immediately; unrealized rows
+				// pick up their cached image synchronously from IconCacheService when scrolled into view.
+				var images = new Dictionary<(bool IsFolder, string? Extension), Microsoft.UI.Xaml.Media.Imaging.BitmapImage>(samples.Count, IconKeyComparer.Instance);
+				await dispatcherQueue.EnqueueOrInvokeAsync(async () =>
+				{
+					foreach (var (key, sample) in samples)
+					{
+						if (cancellationToken.IsCancellationRequested || isDisposed)
+							return;
+
+						var image = await iconCache.GetIconImageAsync(sample.ItemPath, key.Extension, key.IsFolder, iconSize);
+						if (image is not null)
+							images[key] = image;
+					}
+
+					if (images.Count > 0 && !cancellationToken.IsCancellationRequested && !isDisposed)
+						DesktopIconsHydrated?.Invoke(this, images);
+				});
 			}
 			catch (OperationCanceledException)
 			{
@@ -644,11 +777,18 @@ namespace Files.App.ViewModels
 		}
 
 		private ListedItem CreateDesktopListedItem(FileSystemEntryInfo entry)
+			=> CreateDesktopListedItem(entry, Strings.File.GetLocalizedResource(), default);
+
+		private ListedItem CreateDesktopListedItem(
+			FileSystemEntryInfo entry,
+			string defaultFileType,
+			Dictionary<string, (string Ext, string ItemType)>.AlternateLookup<ReadOnlySpan<char>> extLookup)
 		{
 			var opacity = entry.IsHidden ? Constants.UI.DimItemOpacity : 1d;
 			var modified = entry.LastWriteTimeUtc.ToLocalTime();
-			var created = (entry.CreationTimeUtc == default ? entry.LastWriteTimeUtc : entry.CreationTimeUtc).ToLocalTime();
-			var accessed = entry.LastAccessTimeUtc.ToLocalTime();
+			var createdUtc = entry.CreationTimeUtc == default ? entry.LastWriteTimeUtc : entry.CreationTimeUtc;
+			var created = createdUtc == entry.LastWriteTimeUtc ? modified : createdUtc.ToLocalTime();
+			var accessed = entry.LastAccessTimeUtc == entry.LastWriteTimeUtc ? modified : entry.LastAccessTimeUtc.ToLocalTime();
 
 			if (entry.IsDirectory)
 			{
@@ -669,13 +809,31 @@ namespace Files.App.ViewModels
 				return folder;
 			}
 
-			string itemType = Strings.File.GetLocalizedResource();
+			string itemType = defaultFileType;
 			string? extension = null;
 			if (entry.Name.Contains('.'))
 			{
-				extension = Path.GetExtension(entry.Name);
-				var localizedType = FileTypesHelper.GetLocalizedTypeName(extension);
-				itemType = !string.IsNullOrEmpty(localizedType) ? localizedType : extension.Trim('.') + " " + itemType;
+				var extSpan = Path.GetExtension(entry.Name.AsSpan());
+				if (extLookup.Dictionary is not null)
+				{
+					if (!extLookup.TryGetValue(extSpan, out var cached))
+					{
+						var ext = extSpan.ToString();
+						var localizedType = FileTypesHelper.GetLocalizedTypeName(ext);
+						var resolvedType = !string.IsNullOrEmpty(localizedType) ? localizedType : ext.Trim('.') + " " + defaultFileType;
+						cached = (ext, resolvedType);
+						extLookup[extSpan] = cached;
+					}
+
+					extension = cached.Ext;
+					itemType = cached.ItemType;
+				}
+				else
+				{
+					extension = extSpan.ToString();
+					var localizedType = FileTypesHelper.GetLocalizedTypeName(extension);
+					itemType = !string.IsNullOrEmpty(localizedType) ? localizedType : extension.Trim('.') + " " + defaultFileType;
+				}
 			}
 
 			var item = NewDesktopItem();
@@ -824,6 +982,9 @@ namespace Files.App.ViewModels
 		private bool TryApplyIncrementalDisplayChanges(List<ListedItem> desired, int maxChanges = MaxIncrementalChanges)
 		{
 			if (folderSettings.DirectoryGroupOption != GroupOption.None || FilesAndFolders.Count == 0)
+				return false;
+
+			if (Math.Abs(desired.Count - FilesAndFolders.Count) > maxChanges)
 				return false;
 
 			var current = FilesAndFolders.ToList();
