@@ -60,8 +60,9 @@ namespace Files.App
 		}
 
 		/// <summary>
-		/// The red button and Cmd+W minimise the window instead of closing it, which would quit the app. Quitting
-		/// (Cmd+Q, the Dock or the app menu) ends the application without asking the window, so it still quits.
+		/// The red button minimises the window instead of closing it, which would quit the app. Cmd+W closes the
+		/// selected tab and never reaches this handler. Quitting (Cmd+Q, the Dock or the app menu) ends the
+		/// application without asking the window, so it still quits.
 		/// </summary>
 		private void OnMacAppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
 		{
