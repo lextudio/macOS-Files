@@ -92,7 +92,8 @@ namespace Files.Platform.MacOS
 			}
 		}
 
-		// Returns what `ioreg -p IOUSB -l -w0` printed, or null when it could not be run or took too long
+		// Returns what ioreg printed about the iOS devices in the USB tree, or null when it could not be run or took
+		// too long. Only the devices are asked for: the whole tree is some hundred kilobytes on every poll.
 		internal static string? ReadUsbTree()
 		{
 			try
@@ -107,6 +108,9 @@ namespace Files.Platform.MacOS
 				startInfo.ArgumentList.Add("IOUSB");
 				startInfo.ArgumentList.Add("-l");
 				startInfo.ArgumentList.Add("-w0");
+				startInfo.ArgumentList.Add("-r");
+				startInfo.ArgumentList.Add("-k");
+				startInfo.ArgumentList.Add("SupportsIPhoneOS");
 
 				using var process = Process.Start(startInfo);
 				if (process is null)

@@ -104,6 +104,32 @@ namespace Files.Platform.Tests.Devices
 		}
 
 		[TestMethod]
+		public void TheOutputFilteredToIosDevicesIsParsedToo()
+		{
+			// The shape of `ioreg -p IOUSB -l -w0 -r -k SupportsIPhoneOS`: each device starts at the left margin
+			// and its properties are wrapped in braces
+			var tree = "+-o iPad@00140000  <class IOUSBHostDevice, id 0x100000c54, registered, matched, active, busy 0 (2 ms), retain 32>\n"
+				+ "    {\n"
+				+ "      \"USB Product Name\" = \"iPad\"\n"
+				+ "      \"SupportsIPhoneOS\" = Yes\n"
+				+ "      \"locationID\" = 1310720\n"
+				+ "    }\n"
+				+ "    \n"
+				+ "+-o iPhone@00130000  <class IOUSBHostDevice, id 0x100000c60, registered, matched, active, busy 0 (2 ms), retain 30>\n"
+				+ "    {\n"
+				+ "      \"SupportsIPhoneOS\" = Yes\n"
+				+ "      \"USB Product Name\" = \"iPhone\"\n"
+				+ "      \"locationID\" = 1245184\n"
+				+ "    }\n";
+
+			var devices = IosUsbDevices.Parse(tree);
+
+			Assert.AreEqual(2, devices.Count);
+			Assert.AreEqual(new ConnectedIosDevice("1310720", "iPad", false), devices[0]);
+			Assert.AreEqual(new ConnectedIosDevice("1245184", "iPhone", true), devices[1]);
+		}
+
+		[TestMethod]
 		[DataRow("\"Lex's \"iPad\"\"", "Lex's \"iPad\"")]
 		[DataRow("\"\"Work\" iPad\"", "\"Work\" iPad")]
 		[DataRow("\"\"", "")]
