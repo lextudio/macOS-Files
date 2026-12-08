@@ -21,6 +21,21 @@ namespace Files.App.Views.Layouts
 
 		protected override ItemsControl ItemsControl => ColumnHost;
 
+		/// <summary>
+		/// Column view hosts the rows in each blade's own list, so the realized items are collected
+		/// per blade; the base class' ItemsControl hosts blades, not rows.
+		/// </summary>
+		public override List<ListedItem> GetRealizedItems()
+		{
+			var items = new List<ListedItem>();
+			foreach (var blade in ColumnHost.ActiveBlades.ToList())
+			{
+				if (blade.FindDescendant<ColumnLayoutPage>() is { } columnView)
+					items.AddRange(columnView.GetRealizedItems());
+			}
+			return items;
+		}
+
 		public string? OwnerPath { get; private set; }
 
 		public int FocusIndex { get; private set; }

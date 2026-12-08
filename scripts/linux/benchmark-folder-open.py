@@ -16,6 +16,9 @@ Benchmarks (see docs/linux-port/investigations/folder-open-benchmarks.md):
                                       ~1k → ~10 items and clear it; each debounced apply is
                                       measured to the settled repaint plus the traced
                                       filter-change scope.
+  fresh-files-idle                    seed 1,000 files with mtime = now, open the folder in Details
+                                      view, then count changed frames and app CPU over two 30 s idle
+                                      windows (labels seconds-granular, then minute-granular).
   startup                             launch, report first window paint, Home UI visible and the
                                       settled frame, all via frame hashing from a fixed baseline.
 
@@ -36,13 +39,17 @@ import sys
 import time
 
 
-COUNTS = {"folder-open-10k": 10000, "folder-open-100k": 100000, "sort-change-10k": 10000, "filter-10k": 10000}
-FOLDERS = {"folder-open-10k": "bench10k", "folder-open-100k": "bench100k", "sort-change-10k": "bench10k", "filter-10k": "bench10k"}
-RUNS = {"folder-open-10k": 3, "folder-open-100k": 2, "sort-change-10k": 3, "startup": 3, "filter-10k": 3}
+COUNTS = {"folder-open-10k": 10000, "folder-open-100k": 100000, "sort-change-10k": 10000, "filter-10k": 10000, "fresh-files-idle": 10000}
+FOLDERS = {"folder-open-10k": "bench10k", "folder-open-100k": "bench100k", "sort-change-10k": "bench10k", "filter-10k": "bench10k", "fresh-files-idle": "benchfresh"}
+RUNS = {"folder-open-10k": 3, "folder-open-100k": 2, "sort-change-10k": 3, "startup": 3, "filter-10k": 3, "fresh-files-idle": 3}
 CYCLES = {"folder-open-10k": 3, "folder-open-100k": 2, "sort-change-10k": 1}
-LAUNCH_SECONDS = {"folder-open-10k": 12, "folder-open-100k": 12, "sort-change-10k": 12, "startup": 1, "filter-10k": 12}
-TIMEOUTS = {"folder-open-10k": 420, "folder-open-100k": 900, "sort-change-10k": 300, "startup": 120, "filter-10k": 300}
-NAV_DEADLINE = {"folder-open-10k": 150, "folder-open-100k": 300, "sort-change-10k": 120, "filter-10k": 120}
+LAUNCH_SECONDS = {"folder-open-10k": 12, "folder-open-100k": 12, "sort-change-10k": 12, "startup": 1, "filter-10k": 12, "fresh-files-idle": 12}
+TIMEOUTS = {"folder-open-10k": 420, "folder-open-100k": 900, "sort-change-10k": 300, "startup": 120, "filter-10k": 300, "fresh-files-idle": 480}
+NAV_DEADLINE = {"folder-open-10k": 150, "folder-open-100k": 300, "sort-change-10k": 120, "filter-10k": 120, "fresh-files-idle": 150}
+IDLE_WINDOW_SECONDS = 30
+# The quiet window starts once the relative labels have crossed into minute granularity (60 s after
+# the fresh mtimes) plus slack, so per-second ticking has stopped and the steady state is measured.
+QUIET_WINDOW_AFTER_SECONDS = 95
 
 # filter-10k: Ctrl+Shift+F opens the filter header and its AutoSuggestBox keeps the keyboard focus,
 # so stages are typed with no clicking. Names are file-00000…file-09999, each stem once with one of
@@ -99,6 +106,29 @@ def ocr_text(image, box, scale=3):
 
 def xdotool(*args):
 	subprocess.run(["xdotool", *args], check=True, stdin=subprocess.DEVNULL)
+
+
+def find_app_pid():
+	"""The headless app runs as `dotnet Files.dll`, spawned by `dbus-run-session -- dotnet Files.dll`,
+	whose own cmdline also matches; anchor the pattern to the cmdline start so only the app matches.
+	Returns None when it cannot be found (CPU metric skipped)."""
+	result = subprocess.run(["pgrep", "-f", "^dotnet Files\\.dll"], stdin=subprocess.DEVNULL,
+							stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+	pids = result.stdout.decode().split()
+	return int(pids[0]) if pids else None
+
+
+def app_cpu_seconds(pid):
+	"""utime+stime of the app process in CPU seconds, from /proc; None if the process is gone."""
+	if pid is None:
+		return None
+	try:
+		with open(f"/proc/{pid}/stat") as handle:
+			fields = handle.read().rsplit(") ", 1)[1].split()
+		ticks = int(fields[11]) + int(fields[12])
+		return ticks / os.sysconf("SC_CLK_TCK")
+	except (OSError, ValueError, IndexError):
+		return None
 
 
 def wait_for_window(limit=45):
@@ -171,6 +201,39 @@ class FrameWatch:
 					self.checked_at = captured - start
 					self.checked_frame = image
 			time.sleep(POLL_SECONDS)
+
+
+class IdleWatch:
+	"""Counts the frames that change over a quiet window, from a baseline frame, sampling the app's
+	own CPU (utime+stime from /proc) alongside. changed_frames is the number of distinct frames seen;
+	last_change_s the elapsed time of the final change (None when the display never changed); cpu_pct
+	the app's share of one core over the window."""
+
+	def __init__(self, window, pid=None):
+		self.window = window
+		self.pid = pid
+		self.changed_frames = 0
+		self.last_change_s = None
+		self.cpu_pct = None
+
+	def run(self, start, baseline_hash):
+		last_hash = baseline_hash
+		cpu_first = cpu_last = app_cpu_seconds(self.pid)
+		while time.monotonic() - start < self.window:
+			_, captured, digest = grab_frame()
+			if digest != last_hash:
+				last_hash = digest
+				self.changed_frames += 1
+				self.last_change_s = round(captured - start, 2)
+			cpu = app_cpu_seconds(self.pid)
+			if cpu is not None:
+				cpu_last = cpu
+				if cpu_first is None:
+					cpu_first = cpu
+			time.sleep(POLL_SECONDS)
+		elapsed = time.monotonic() - start
+		if cpu_first is not None and cpu_last is not None and elapsed > 0:
+			self.cpu_pct = round(100.0 * (cpu_last - cpu_first) / elapsed, 2)
 
 
 def append_record(path, record):
@@ -295,12 +358,69 @@ def measure_startup(jsonl, run):
 						  "settled_s": watch.settled, "home_ocr_ok": watch.checked_frame is not None})
 
 
+def measure_fresh_idle(jsonl, target, run):
+	def check(image):
+		text = ocr_text(image, NAME_CROP)
+		return True if "file-000" in re.sub(r"\s+", "", text) else None
+
+	if not wait_for_window():
+		append_record(jsonl, {"error": "Files window did not appear"})
+		return
+	navigate(target)
+	_, _, baseline = grab_frame()
+	start = time.monotonic()
+	xdotool("key", "Return")
+
+	# Fresh labels tick every second, so the listing cannot reach the 700 ms stillness the settled
+	# metric needs until after the minute boundary; wait only for the first OCR-verified frame
+	deadline = start + int(NAV_DEADLINE["fresh-files-idle"])
+	first_correct = None
+	while time.monotonic() < deadline:
+		image, captured, _ = grab_frame()
+		if check(image) is not None:
+			first_correct = round(captured - start, 2)
+			break
+		time.sleep(1)
+	if first_correct is None:
+		append_record(jsonl, {"error": "seeded filenames never appeared"})
+		return
+	pid = find_app_pid()
+
+	# Churn window: while the labels are seconds-granular (until 60 s after seeding) visible rows
+	# legitimately repaint once a second; hold a little past first paint so the bulk of the
+	# realization is done, starting no later than mtime+25 s to stay inside the seconds regime
+	delay = max(os.path.getmtime(target) + 25, time.time() + 5) - time.time()
+	if delay > 0:
+		time.sleep(delay)
+	_, _, baseline = grab_frame()
+	churn = IdleWatch(IDLE_WINDOW_SECONDS, pid)
+	churn.run(time.monotonic(), baseline)
+
+	# Quiet window: past the 60 s minute boundary the labels are minute-granular; starting at 95 s
+	# makes the window cross the mtime+120 s boundary, so it shows the steady state (nothing else
+	# repaints) plus the one legitimate minute flip, where per-second re-formatting of the whole
+	# folder would otherwise show up as CPU
+	delay = os.path.getmtime(target) + QUIET_WINDOW_AFTER_SECONDS - time.time()
+	if delay > 0:
+		time.sleep(delay)
+	_, _, baseline = grab_frame()
+	quiet = IdleWatch(IDLE_WINDOW_SECONDS, pid)
+	quiet.run(time.monotonic(), baseline)
+
+	grab_frame()[0].save(str(Path(jsonl).parent / f"run{int(run):02d}-final.png"))
+	append_record(jsonl, {"run": int(run), "first_correct_s": first_correct,
+						  "churn_changed_frames": churn.changed_frames, "churn_last_change_s": churn.last_change_s,
+						  "churn_cpu_pct": churn.cpu_pct,
+						  "quiet_changed_frames": quiet.changed_frames, "quiet_last_change_s": quiet.last_change_s,
+						  "quiet_cpu_pct": quiet.cpu_pct})
+
+
 def verify_count(image, count, crop=COUNT_CROP):
 	digits = re.sub(r"\D", "", ocr_text(image, crop))
 	return str(count) in digits if digits else None
 
 
-def seed(home, count, folder):
+def seed(home, count, folder, fresh=False):
 	home = Path(home)
 	if os.environ.get("FILES_HEADLESS") != "1" or home != Path(os.environ["HOME"]):
 		raise RuntimeError("The fixture requires headless-run.sh's sandbox HOME")
@@ -310,9 +430,9 @@ def seed(home, count, folder):
 	empty.mkdir(parents=True)
 	target.mkdir()
 	extensions = ("txt", "csv", "md", "bin")
-	# Month-old mtimes: fresh files make the Details rows render ticking "N seconds ago"
-	# labels, which keeps frames changing for a minute and would corrupt the settled metric.
-	mtime = time.time() - 30 * 86400
+	# Month-old mtimes keep the other benchmarks' settled metric clean; fresh mtimes (mtime = now)
+	# make the Details rows render ticking "N seconds ago" labels, which is the fresh-files-idle fixture.
+	mtime = time.time() if fresh else time.time() - 30 * 86400
 	for index in range(count):
 		path = str(target / f"file-{index:05d}.{extensions[index % 4]}")
 		os.close(os.open(path, os.O_CREAT | os.O_WRONLY, 0o644))
@@ -332,10 +452,11 @@ def run_benchmark(benchmark, output, runs):
 	output.mkdir(parents=True, exist_ok=True)
 	count = str(COUNTS.get(benchmark, 0))
 	folder = FOLDERS.get(benchmark, "bench10k")
+	fresh = "1" if benchmark == "fresh-files-idle" else "0"
 	fixture = output / "seed.sh"
 	fixture.write_text("#!/usr/bin/env python3\nimport os,sys\nos.execv(" + repr(sys.executable) +
 					   ", [" + repr(sys.executable) + ", " + repr(str(script)) + ", 'seed', sys.argv[1], " +
-					   repr(count) + ", " + repr(folder) + "])\n")
+					   repr(count) + ", " + repr(folder) + ", " + repr(fresh) + "])\n")
 	fixture.chmod(0o755)
 	failures = 0
 	for run in range(1, runs + 1):
@@ -347,6 +468,8 @@ def run_benchmark(benchmark, output, runs):
 			helper = ["measure", "startup", str(jsonl), str(run)]
 		elif benchmark == "filter-10k":
 			helper = ["measure", "filter", str(jsonl), str(target), str(run)]
+		elif benchmark == "fresh-files-idle":
+			helper = ["measure", "fresh-idle", str(jsonl), str(target), str(run)]
 		elif benchmark.startswith("folder-open"):
 			helper = ["measure", "folder-open", str(jsonl), str(target),
 					  str(rundir / "home" / "Documents" / "empty"), str(COUNTS[benchmark]),
@@ -436,6 +559,14 @@ def summarize(output, benchmark):
 		counts = [r for r in records if r.get("count_ok") is not None]
 		lines.append(f"\nStatus-bar count OCR matched the seeded count in {sum(1 for r in counts if r['count_ok'])} of {len(counts)} settled navigations.")
 		operations = ("folder-enumeration", "folder-enumeration-batch")
+	elif benchmark == "fresh-files-idle":
+		lines.append(row("churn — changed frames", seconds(records, "churn_changed_frames"), 0))
+		lines.append(row("churn — last change (s)", seconds(records, "churn_last_change_s"), 1))
+		lines.append(row("churn — app CPU (%)", seconds(records, "churn_cpu_pct"), 1))
+		lines.append(row("quiet — changed frames", seconds(records, "quiet_changed_frames"), 0))
+		lines.append(row("quiet — last change (s)", seconds(records, "quiet_last_change_s"), 1))
+		lines.append(row("quiet — app CPU (%)", seconds(records, "quiet_cpu_pct"), 1))
+		operations = ()
 	elif benchmark == "sort-change-10k":
 		clicks = [r for r in records if "kind" in r]
 		for kind in dict.fromkeys(r["kind"] for r in clicks):
@@ -491,6 +622,14 @@ METHOD_NOTES = {
 				  "hashed below the filter header (the focused text box's caret blinks forever, so the whole "
 				  "frame never settles); the traced `filter-change` scope covers one debounced apply (the "
 				  "diff computation plus the UI publish).",
+	"fresh-files-idle": "10,000 freshly seeded files (mtime = now), Details view. The wait after opening is only for the "
+					   "first OCR-verified frame (fresh labels tick every second, so stillness only comes after the minute "
+					   "boundary). Two 30 s idle windows are then measured by frame hashing, with the app process's own CPU "
+					   "(utime+stime from /proc, matched by anchored cmdline so the dbus-run-session wrapper is not "
+					   "sampled) alongside: churn starts at mtime+25 s at the latest (labels seconds-granular, rows "
+					   "legitimately repaint each second), quiet starts at mtime+95 s and crosses the mtime+120 s minute "
+					   "boundary — the steady state where nothing but the one legitimate minute flip should repaint, "
+					   "and where per-second re-formatting of the whole folder would show up as CPU.",
 	"startup": "Fresh launch per run; frames are hashed from a fixed baseline right after launch (+~1 s helper start, "
 			   "the app-relative view is the `startup.*` traces). first window paint is the first changed frame, Home "
 			   "UI visible the first frame whose OCR shows Home, settled the last change before 700 ms of stillness.",
@@ -500,7 +639,7 @@ METHOD_NOTES = {
 def main():
 	argv = sys.argv[1:]
 	if len(argv) >= 2 and argv[0] == "seed":
-		seed(argv[1], int(argv[2]), argv[3])
+		seed(argv[1], int(argv[2]), argv[3], len(argv) > 4 and argv[4] == "1")
 		return
 	if len(argv) >= 2 and argv[0] == "measure":
 		mode = argv[1]
@@ -510,6 +649,8 @@ def main():
 			measure_sort(*argv[2:])
 		elif mode == "filter":
 			measure_filter(*argv[2:])
+		elif mode == "fresh-idle":
+			measure_fresh_idle(*argv[2:])
 		elif mode == "startup":
 			measure_startup(*argv[2:])
 		else:

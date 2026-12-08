@@ -498,6 +498,40 @@ namespace Files.App.Utils
 		}
 
 		/// <summary>
+		/// The next instant at which one of this item's date labels changes under the Application
+		/// formatter, or null when none of them will (absolute labels only). Drives scheduling of
+		/// the date-display refresh so the shell page wakes up exactly when a label can change.
+		/// </summary>
+		public virtual DateTimeOffset? GetNextDateLabelChange(DateTimeOffset now)
+		{
+			var next = EarlierDateLabelChange(RelativeDateChange(ItemDateModifiedReal, now), RelativeDateChange(ItemDateCreatedReal, now));
+			return EarlierDateLabelChange(next, RelativeDateChange(ItemDateAccessedReal, now));
+		}
+
+		protected static DateTimeOffset? EarlierDateLabelChange(DateTimeOffset? left, DateTimeOffset? right)
+			=> left is null ? right : right is null || left <= right ? left : right;
+
+		/// <summary>
+		/// When the Application formatter's short label for this date next changes, following the same
+		/// ladder as its ToShortLabel (seconds until a minute, minutes until an hour, hours until a day,
+		/// days until a week, absolute after that); null when the label is absolute and will never change.
+		/// </summary>
+		protected static DateTimeOffset? RelativeDateChange(DateTimeOffset offset, DateTimeOffset now)
+		{
+			var elapsed = now - offset;
+
+			if (elapsed < TimeSpan.Zero || elapsed.TotalDays >= 7)
+				return null;
+			if (elapsed.TotalDays >= 1)
+				return offset + TimeSpan.FromDays((int)elapsed.TotalDays + 1);
+			if (elapsed.TotalHours >= 1)
+				return offset + TimeSpan.FromHours((int)elapsed.TotalHours + 1);
+			if (elapsed.TotalMinutes >= 1)
+				return offset + TimeSpan.FromMinutes((int)elapsed.TotalMinutes + 1);
+			return offset + TimeSpan.FromSeconds((int)elapsed.TotalSeconds + 1);
+		}
+
+		/// <summary>
 		/// Manually check if a folder path contains child items,
 		/// updating the ContainsFilesOrFolders property from its default value of true
 		/// </summary>
@@ -543,6 +577,9 @@ namespace Files.App.Utils
 
 			ItemDateDeleted = dateTimeFormatter.ToShortLabel(ItemDateDeletedReal);
 		}
+
+		public override DateTimeOffset? GetNextDateLabelChange(DateTimeOffset now)
+			=> EarlierDateLabelChange(base.GetNextDateLabelChange(now), RelativeDateChange(ItemDateDeletedReal, now));
 
 		private DateTimeOffset itemDateDeletedReal;
 
@@ -756,6 +793,10 @@ namespace Files.App.Utils
 
 			GitLastCommitDateHumanized = CreateGitLastCommitDateHumanized(GitLastCommitDate);
 		}
+
+		public override DateTimeOffset? GetNextDateLabelChange(DateTimeOffset now)
+			=> EarlierDateLabelChange(base.GetNextDateLabelChange(now),
+				GitLastCommitDate is DateTimeOffset committed ? RelativeDateChange(committed, now) : null);
 
 		private string CreateGitLastCommitDateHumanized(DateTimeOffset? dateTimeOffset)
 		{

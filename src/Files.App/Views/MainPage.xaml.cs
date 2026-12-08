@@ -6,6 +6,7 @@ using Files.App.Controls;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Input;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -316,6 +317,17 @@ namespace Files.App.Views
 			keyReleased = true;
 		}
 
+		private bool _isAppWindowVisibilityWired;
+
+		private void AppWindow_VisibilityChanged(AppWindow sender, AppWindowChangedEventArgs e)
+		{
+			// Only a real visibility transition may flip the flag: other Changed reasons can carry a
+			// stale IsVisible, which would freeze the relative-date refreshes
+			if (e.DidVisibilityChange)
+				// Minimized or covered windows pause idle refreshes (relative dates) until they are visible again
+				App.AppModel.IsMainWindowHidden = !sender.IsVisible;
+		}
+
 		private void Page_Loaded(object sender, RoutedEventArgs e)
 		{
 			ViewModel.OnPageLoaded();
@@ -325,6 +337,13 @@ namespace Files.App.Views
 			FindName(nameof(NavToolbar));
 
 			MainWindow.Instance.AppWindow.Changed += (_, _) => MainWindow.Instance.RaiseSetTitleBarDragRegion(SetTitleBarDragRegion);
+
+			// Loaded can fire again when the page re-enters the tree; the AppWindow outlives it, so wire the visibility hook only once
+			if (!_isAppWindowVisibilityWired)
+			{
+				_isAppWindowVisibilityWired = true;
+				MainWindow.Instance.AppWindow.Changed += AppWindow_VisibilityChanged;
+			}
 
 			MainWindow.Instance.RaiseSetTitleBarDragRegion(SetTitleBarDragRegion);
 

@@ -1359,6 +1359,35 @@ namespace Files.App.Views.Layouts
 		// Layouts whose panel exposes a visible range override this so the settle pass can skip off-screen rows
 		protected virtual (int First, int Last) GetVisibleIndexRange() => (-1, -1);
 
+		/// <summary>
+		/// The items whose containers are currently realized (on screen); UI-affine, call on the UI thread.
+		/// Used to refresh relative date labels only where they are actually shown.
+		/// </summary>
+		[DynamicWindowsRuntimeCast(typeof(SelectorItem))]
+		public virtual List<ListedItem> GetRealizedItems()
+		{
+			var items = new List<ListedItem>();
+			var (first, last) = GetVisibleIndexRange();
+			if (first >= 0 && last >= first)
+			{
+				for (var i = first; i <= last; i++)
+				{
+					if (ItemsControl.ContainerFromIndex(i) is SelectorItem { Content: ListedItem item })
+						items.Add(item);
+				}
+			}
+			else if (ItemsControl.ItemsPanelRoot is { } panel)
+			{
+				// Without a visible range every realized row counts
+				foreach (var child in panel.Children)
+				{
+					if (child is SelectorItem { Content: ListedItem item })
+						items.Add(item);
+				}
+			}
+			return items;
+		}
+
 		// Loads extended properties for the rows visible where the scroll stopped; rows scrolled past load when they next come into view
 		[DynamicWindowsRuntimeCast(typeof(SelectorItem))]
 		private void LoadVisibleItemsAfterScrollSettled()
@@ -1470,6 +1499,12 @@ namespace Files.App.Views.Layouts
 
 			if (item is ListedItem listedItem)
 			{
+				// A row coming into view may carry a stale relative date; refresh it before first paint
+				// and keep the shell page's date-refresh tick at this row's next label boundary
+				if (listedItem.IsRealChanges)
+					listedItem.UpdateReal();
+				(ParentShellPageInstance as BaseShellPage)?.OnDateDisplayItemRealized(listedItem);
+
 				UpdateItemToolTip(container, listedItem.ItemTooltipText);
 				InitializeDrag(container, listedItem);
 

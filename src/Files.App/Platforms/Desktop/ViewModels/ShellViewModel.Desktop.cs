@@ -952,6 +952,10 @@ namespace Files.App.ViewModels
 										existing.FileSizeBytes = fresh.Length;
 										existing.FileSize = fresh.Length.ToSizeString();
 									}
+
+									// Watcher-updated dates can change a realized row's relative label while
+									// the date-display timer is stopped; the shell page reschedules on this
+									DateDisplayItemsUpdated?.Invoke(this, [existing]);
 								});
 
 								if (!fresh.IsDirectory)

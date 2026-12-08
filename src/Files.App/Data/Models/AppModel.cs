@@ -86,6 +86,17 @@ namespace Files.App.Data.Models
 			}
 		}
 
+		private bool _isMainWindowHidden;
+		/// <summary>
+		/// Set when the main window is minimized or hidden, so idle work that only matters while the
+		/// window is visible (such as relative date label refreshes) can pause.
+		/// </summary>
+		public bool IsMainWindowHidden
+		{
+			get => _isMainWindowHidden;
+			set => SetProperty(ref _isMainWindowHidden, value);
+		}
+
 		private int _PropertiesWindowCount = 0;
 		public int PropertiesWindowCount
 		{

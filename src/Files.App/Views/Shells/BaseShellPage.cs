@@ -20,7 +20,13 @@ namespace Files.App.Views.Shells
 	{
 		private DispatcherQueueTimer? _updateDateDisplayTimer;
 
-		private DateTimeFormats _lastDateTimeFormats;
+		// The date-display tick lands on the next real label boundary (from the label-change arithmetic),
+		// clamped so slow ticks cannot spin and far boundaries (hours/days) cannot sleep forever.
+		private static readonly TimeSpan MinDateDisplayInterval = TimeSpan.FromMilliseconds(250);
+
+		private static readonly TimeSpan MaxDateDisplayInterval = TimeSpan.FromHours(1);
+
+		private DateTimeOffset? _nextDateDisplayAt;
 
 		private Task _gitFetch = Task.CompletedTask;
 
@@ -72,7 +78,25 @@ namespace Files.App.Views.Shells
 
 		public virtual IList<PageStackEntry> BackwardStack => ItemDisplay.BackStack;
 
-		public ShellViewModel? ShellViewModel { get; protected set; }
+		private ShellViewModel? _ShellViewModel;
+
+		public ShellViewModel? ShellViewModel
+		{
+			get => _ShellViewModel;
+			protected set
+			{
+				if (value == _ShellViewModel)
+					return;
+
+				if (_ShellViewModel is not null)
+					_ShellViewModel.DateDisplayItemsUpdated -= ShellViewModel_DateDisplayItemsUpdated;
+
+				_ShellViewModel = value;
+
+				if (_ShellViewModel is not null)
+					_ShellViewModel.DateDisplayItemsUpdated += ShellViewModel_DateDisplayItemsUpdated;
+			}
+		}
 
 		public CurrentInstanceViewModel InstanceViewModel { get; }
 
@@ -156,13 +180,14 @@ namespace Files.App.Views.Shells
 					if (value)
 					{
 						_IsCurrentInstanceTCS.TrySetResult();
-						_updateDateDisplayTimer?.Start();
-						ShellViewModel?.UpdateDateDisplay();
+
+						// Labels of a tab kept in the background went stale; refresh every row, then resume the schedule
+						ScheduleNextDateDisplayTick(ShellViewModel?.UpdateDateDisplay());
 					}
 					else
 					{
 						_IsCurrentInstanceTCS = new();
-						_updateDateDisplayTimer?.Stop();
+						StopDateDisplayTimer();
 					}
 
 					NotifyPropertyChanged(nameof(IsCurrentInstance));
@@ -221,23 +246,124 @@ namespace Files.App.Views.Shells
 			userSettingsService.AppearanceSettingsService.PropertyChanged += AppearanceSettingsService_PropertyChanged;
 
 			_updateDateDisplayTimer = DispatcherQueue.CreateTimer();
-			_updateDateDisplayTimer.Interval = TimeSpan.FromSeconds(1);
+			_updateDateDisplayTimer.IsRepeating = false;
 			_updateDateDisplayTimer.Tick += UpdateDateDisplayTimer_Tick;
-			_lastDateTimeFormats = userSettingsService.GeneralSettingsService.DateTimeFormat;
+			userSettingsService.OnSettingChangedEvent += UserSettingsService_OnSettingChangedEvent;
 
 			App.AppModel.PropertyChanged += AppModel_PropertyChanged;
 		}
 
 		private void AppModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
 		{
-			if (e.PropertyName != nameof(AppModel.IsMainWindowClosed))
+			if (e.PropertyName is not (nameof(AppModel.IsMainWindowClosed) or nameof(AppModel.IsMainWindowHidden)))
 				return;
 
 			// Ticks dispatched during dispatcher queue shutdown crash in CoreMessaging
-			if (App.AppModel.IsMainWindowClosed)
-				_updateDateDisplayTimer?.Stop();
+			if (App.AppModel.IsMainWindowClosed || App.AppModel.IsMainWindowHidden)
+				StopDateDisplayTimer();
 			else if (IsCurrentInstance)
-				_updateDateDisplayTimer?.Start();
+				ScheduleDateDisplayTick(TimeSpan.FromSeconds(1));
+		}
+
+		private void UserSettingsService_OnSettingChangedEvent(object? sender, SettingChangedEventArgs e)
+		{
+			if (e.SettingName is not nameof(userSettingsService.GeneralSettingsService.DateTimeFormat))
+				return;
+
+			if (App.AppModel.IsMainWindowClosed || App.AppModel.IsMainWindowHidden)
+				return;
+
+			// A format switch changes every row's label, so refresh all rows, not just the visible ones
+			ScheduleNextDateDisplayTick(ShellViewModel?.UpdateDateDisplay());
+		}
+
+		/// <summary>
+		/// A row carrying a relative date label was realized (initial load, scroll or layout change);
+		/// keep the next tick at its label boundary even when the timer was stopped or parked far ahead.
+		/// </summary>
+		public void OnDateDisplayItemRealized(ListedItem item)
+		{
+			if (App.AppModel.IsMainWindowClosed || App.AppModel.IsMainWindowHidden)
+				return;
+
+			if (userSettingsService.GeneralSettingsService.DateTimeFormat != DateTimeFormats.Application)
+				return;
+
+			if (item.GetNextDateLabelChange(DateTimeOffset.Now) is DateTimeOffset at)
+				EnsureDateDisplayTick(at);
+		}
+
+		/// <summary>
+		/// Date properties of loaded items changed outside the periodic refresh (a watcher update or
+		/// a git commit date landing after realization); recompute the next label boundary so a
+		/// stopped timer still wakes up. Raised on the UI thread by ShellViewModel.DateDisplayItemsUpdated.
+		/// </summary>
+		private void ShellViewModel_DateDisplayItemsUpdated(object? sender, IReadOnlyList<ListedItem> items)
+		{
+			if (App.AppModel.IsMainWindowClosed || App.AppModel.IsMainWindowHidden)
+				return;
+
+			if (userSettingsService.GeneralSettingsService.DateTimeFormat != DateTimeFormats.Application)
+				return;
+
+			DateTimeOffset? earliest = null;
+			var now = DateTimeOffset.Now;
+
+			foreach (var item in items)
+			{
+				if (item.GetNextDateLabelChange(now) is not DateTimeOffset at)
+					continue;
+
+				if (earliest is null || at < earliest)
+					earliest = at;
+			}
+
+			if (earliest is DateTimeOffset nextAt)
+				EnsureDateDisplayTick(nextAt);
+		}
+
+		private void EnsureDateDisplayTick(DateTimeOffset at)
+		{
+			if (_nextDateDisplayAt is DateTimeOffset scheduled)
+			{
+				if (at < scheduled)
+					ScheduleDateDisplayTick(at - DateTimeOffset.Now);
+			}
+			else
+			{
+				// The timer was stopped: nothing visible had a relative label, or the window just came back
+				ScheduleDateDisplayTick(TimeSpan.FromSeconds(1));
+			}
+		}
+
+		private void ScheduleNextDateDisplayTick(DateTimeOffset? nextChange)
+		{
+			if (nextChange is DateTimeOffset at)
+				ScheduleDateDisplayTick(at - DateTimeOffset.Now);
+			else
+				StopDateDisplayTimer();
+		}
+
+		private void ScheduleDateDisplayTick(TimeSpan interval)
+		{
+			if (_updateDateDisplayTimer is null)
+				return;
+
+			if (interval < MinDateDisplayInterval)
+				interval = MinDateDisplayInterval;
+			else if (interval > MaxDateDisplayInterval)
+				interval = MaxDateDisplayInterval;
+
+			_nextDateDisplayAt = DateTimeOffset.Now + interval;
+			_updateDateDisplayTimer.Stop();
+			_updateDateDisplayTimer.Interval = interval;
+			_updateDateDisplayTimer.Start();
+		}
+
+		private void StopDateDisplayTimer()
+		{
+			_nextDateDisplayAt = null;
+			_updateDateDisplayTimer?.Stop();
 		}
 
 		protected void NotifyPropertyChanged([CallerMemberName] string propertyName = "")
@@ -890,15 +1016,9 @@ namespace Files.App.Views.Shells
 			if (App.AppModel.IsMainWindowClosed)
 				return;
 
-			if (userSettingsService.GeneralSettingsService.DateTimeFormat != _lastDateTimeFormats)
-			{
-				_lastDateTimeFormats = userSettingsService.GeneralSettingsService.DateTimeFormat;
-				ShellViewModel?.UpdateDateDisplay();
-			}
-			else if (userSettingsService.GeneralSettingsService.DateTimeFormat == DateTimeFormats.Application)
-			{
-				ShellViewModel?.UpdateDateDisplay();
-			}
+			// Only realized rows refresh on the clock; rows scrolled into view refresh when they are
+			// realized, and the next tick is scheduled for the soonest label change among them
+			ScheduleNextDateDisplayTick(ShellViewModel?.UpdateDateDisplay(ContentPage?.GetRealizedItems()));
 		}
 
 		public virtual void Dispose()
@@ -913,6 +1033,7 @@ namespace Files.App.Views.Shells
 			PointerPressed -= CoreWindow_PointerPressed;
 			drivesViewModel.PropertyChanged -= DrivesManager_PropertyChanged;
 			userSettingsService.AppearanceSettingsService.PropertyChanged -= AppearanceSettingsService_PropertyChanged;
+			userSettingsService.OnSettingChangedEvent -= UserSettingsService_OnSettingChangedEvent;
 
 			if (_PaneHolder is not null)
 				_PaneHolder.PropertyChanged -= PaneHolder_PropertyChanged;
@@ -938,6 +1059,7 @@ namespace Files.App.Views.Shells
 				ShellViewModel.PageTypeUpdated -= FilesystemViewModel_PageTypeUpdated;
 				ShellViewModel.OnSelectionRequestedEvent -= FilesystemViewModel_OnSelectionRequestedEvent;
 				ShellViewModel.GitDirectoryUpdated -= FilesystemViewModel_GitDirectoryUpdated;
+				ShellViewModel.DateDisplayItemsUpdated -= ShellViewModel_DateDisplayItemsUpdated;
 				ShellViewModel.Dispose();
 			}
 

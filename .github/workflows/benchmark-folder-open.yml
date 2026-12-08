@@ -44,7 +44,7 @@ jobs:
       env:
         BENCHMARKS_INPUT: ${{ inputs.benchmarks }}
       run: |
-        all='["folder-open-10k", "folder-open-100k", "sort-change-10k", "filter-10k", "startup"]'
+        all='["folder-open-10k", "folder-open-100k", "sort-change-10k", "filter-10k", "fresh-files-idle", "startup"]'
         if [ -n "$BENCHMARKS_INPUT" ]; then
           matrix=$(python3 -c 'import json, sys; print(json.dumps([b.strip() for b in sys.argv[1].split(",") if b.strip()]))' "$BENCHMARKS_INPUT")
         else

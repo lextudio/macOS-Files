@@ -186,6 +186,13 @@ namespace Files.App.ViewModels
 
 		public event EventHandler? GitDirectoryUpdated;
 
+		/// <summary>
+		/// Raised on the UI thread when date properties of loaded items change outside the periodic
+		/// refresh (watcher updates, git commit dates arriving after realization), so the shell page
+		/// can reschedule the relative-date refresh even when its date-display timer was stopped.
+		/// </summary>
+		public event EventHandler<IReadOnlyList<ListedItem>>? DateDisplayItemsUpdated;
+
 		public event EventHandler<List<ListedItem>>? OnSelectionRequestedEvent;
 
 		public string? WorkingDirectory { get; private set; }
@@ -1996,6 +2003,11 @@ namespace Files.App.ViewModels
 							? sha[..7]
 							: gitItemModel.LastCommitSha;
 						gitItem.GitLastCommitFullSha = gitItemModel.LastCommitSha;
+
+						// The commit date lands after realization and can add a relative label while the
+						// date-display timer is stopped; the shell page reschedules on this notification
+						if (gitItemModel.LastCommitDate is not null && gitItem is ListedItem listedGitItem)
+							DateDisplayItemsUpdated?.Invoke(this, [listedGitItem]);
 					}
 				}, Microsoft.UI.Dispatching.DispatcherQueuePriority.Low);
 
@@ -2487,6 +2499,10 @@ namespace Files.App.ViewModels
 				{
 					var itemsRegrouped = false;
 
+					// Watcher-updated dates can change a realized row's relative label while the
+					// date-display timer is stopped; the shell page reschedules on this notification
+					List<ListedItem> dateDisplayItemsUpdated = [];
+
 					foreach (var result in results)
 					{
 						if (result is not null)
@@ -2494,6 +2510,7 @@ namespace Files.App.ViewModels
 							var item = result.Value.Item;
 							item.ItemDateModifiedReal = result.Value.Modified;
 							item.ItemDateCreatedReal = result.Value.Created;
+							dateDisplayItemsUpdated.Add(item);
 
 							if (result.Value.SyncStatus is not null)
 								item.SyncStatusUI = CloudDriveSyncStatusUI.FromCloudDriveSyncStatus(result.Value.SyncStatus.Value);
@@ -2510,6 +2527,9 @@ namespace Files.App.ViewModels
 							itemsRegrouped |= FilesAndFolders.UpdateItemGroup(item);
 						}
 					}
+
+					if (dateDisplayItemsUpdated.Count > 0)
+						DateDisplayItemsUpdated?.Invoke(this, dateDisplayItemsUpdated);
 
 					// Sort the changed groups and their position among the other groups
 					if (itemsRegrouped)
@@ -2699,15 +2719,42 @@ namespace Files.App.ViewModels
 			searchCTS?.Cancel();
 		}
 
-		public void UpdateDateDisplay()
+		/// <summary>
+		/// Refreshes the date labels of the given items (all loaded items when null) and returns the
+		/// next instant at which one of those labels changes, or null when none of them shows a
+		/// relative label. The shell page uses the result to schedule the next refresh, so idle
+		/// folders and folders of old files stop waking up every second.
+		/// </summary>
+		public DateTimeOffset? UpdateDateDisplay(IEnumerable<ListedItem>? items = null)
 		{
-			App.Logger.LogDebug($"UpdateDateDisplay: itemCount={filesAndFolders.Count}");
+			// Materialize once: a lazy sequence would otherwise be enumerated by both the log and the loop
+			ICollection<ListedItem> dateDisplayItems;
+			if (items is ICollection<ListedItem> collection)
+				dateDisplayItems = collection;
+			else if (items is not null)
+				dateDisplayItems = items.ToList();
+			else
+				dateDisplayItems = filesAndFolders;
+			App.Logger.LogDebug($"UpdateDateDisplay: itemCount={dateDisplayItems.Count}");
 
-			foreach (var item in filesAndFolders)
+			var relativeDates = UserSettingsService.GeneralSettingsService.DateTimeFormat == DateTimeFormats.Application;
+			DateTimeOffset? nextChange = null;
+			var now = DateTimeOffset.Now;
+
+			foreach (var item in dateDisplayItems)
 			{
 				if (item.IsRealChanges)
 					item.UpdateReal();
+
+				if (relativeDates)
+				{
+					var change = item.GetNextDateLabelChange(now);
+					if (change is DateTimeOffset at && (nextChange is null || at < nextChange))
+						nextChange = at;
+				}
 			}
+
+			return nextChange;
 		}
 
 		public void Dispose()
