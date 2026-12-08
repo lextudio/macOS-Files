@@ -325,6 +325,9 @@ namespace Files.App.ViewModels.UserControls
 			App.QuickAccessManager.Model.DataChanged += Manager_DataChanged;
 			App.LibraryManager.DataChanged += Manager_DataChanged;
 			drivesViewModel.Drives.CollectionChanged += Manager_DataChangedForDrives;
+#if DESKTOP_MACOS
+			Files.Platform.MacOS.MacOSIosDevices.Changed += MacOSIosDevices_Changed;
+#endif
 			CloudDrivesManager.DataChanged += Manager_DataChanged;
 			NetworkService.Computers.CollectionChanged += Manager_DataChangedForNetworkComputers;
 			WSLDistroManager.DataChanged += Manager_DataChanged;
@@ -422,6 +425,15 @@ namespace Files.App.ViewModels.UserControls
 			items.Add(CreateMacOSLocationItem(macOSComputerName.Value, "Home", "SidebariMac.icns"));
 			items.AddRange(drivesViewModel.Drives.Cast<DriveItem>());
 
+			// iPhones and iPads connected by cable are listed as in Finder. They are not file systems, so the items
+			// cannot be opened and have no menu.
+			foreach (var device in Files.Platform.MacOS.MacOSIosDevices.Devices)
+			{
+				var deviceItem = CreateMacOSLocationItem(device.Name, MacOSIosDevicePath.For(device.Id), device.IsPhone ? "SidebariPhone.icns" : "SidebariPad.icns");
+				deviceItem.MenuOptions = new ContextMenuOptions();
+				items.Add(deviceItem);
+			}
+
 			var trash = LocationItem.Create<RecycleBinLocationItem>();
 			trash.Text = Strings.RecycleBin.GetLocalizedResource();
 			trash.Path = Constants.UserEnvironmentPaths.RecycleBinPath;
@@ -441,6 +453,9 @@ namespace Files.App.ViewModels.UserControls
 		}
 
 #if DESKTOP_MACOS
+		private void MacOSIosDevices_Changed(object? sender, EventArgs e)
+			=> Manager_DataChanged(SectionType.Drives, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+
 		// The section is rebuilt on every drive change: read the computer name and the icons once.
 		private static readonly Lazy<string> macOSComputerName = new(GetComputerName);
 		private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]?> macOSLocationIcons = new();
@@ -842,6 +857,9 @@ namespace Files.App.ViewModels.UserControls
 			App.QuickAccessManager.Model.DataChanged -= Manager_DataChanged;
 			App.LibraryManager.DataChanged -= Manager_DataChanged;
 			drivesViewModel.Drives.CollectionChanged -= Manager_DataChangedForDrives;
+#if DESKTOP_MACOS
+			Files.Platform.MacOS.MacOSIosDevices.Changed -= MacOSIosDevices_Changed;
+#endif
 			CloudDrivesManager.DataChanged -= Manager_DataChanged;
 			NetworkService.Computers.CollectionChanged -= Manager_DataChangedForNetworkComputers;
 			WSLDistroManager.DataChanged -= Manager_DataChanged;
@@ -875,6 +893,9 @@ namespace Files.App.ViewModels.UserControls
 
 				return;
 			}
+
+			if (MacOSIosDevicePath.Is(item.Path))
+				return;
 
 			if (item is FileTagItem tagItem)
 			{
@@ -918,6 +939,9 @@ namespace Files.App.ViewModels.UserControls
 		public async void HandleItemInvokedAsync(object item, PointerUpdateKind pointerUpdateKind)
 		{
 			if (item is not INavigationControlItem navigationControlItem) return;
+			if (MacOSIosDevicePath.Is(navigationControlItem.Path))
+				return;
+
 			var navigationPath = item as string;
 
 			navigationPath ??= (item as DriveItem)?.Path;
