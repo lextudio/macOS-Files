@@ -4,8 +4,11 @@
 #if !WINDOWS
 using Files.Platform.Abstractions;
 using Files.Platform.MacOS;
+using Microsoft.UI.Composition.SystemBackdrops;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
 
 namespace Files.App
 {
@@ -22,6 +25,13 @@ namespace Files.App
 		private string? _macWindowTitle;
 		private bool _macAppearanceHooked;
 		private bool _macCloseHooked;
+		private Windows.UI.Color _macBackgroundTint;
+		private DispatcherQueueTimer? _macBackdropTimer;
+		private MacOSBackdropKind? _macBackdropKind;
+		private IUserSettingsService? _macBackdropSettings;
+
+		/// <summary>The NSVisualEffectView material used for Mica: the translucent title-bar material (Uno's default is near-opaque).</summary>
+		private const long MacMicaMaterial = 3;
 
 		/// <inheritdoc cref="MainWindow.Linux.cs"/>
 		public bool UseClientSideDecorations => OperatingSystem.IsMacOS() &&
@@ -56,8 +66,13 @@ namespace Files.App
 			if (!OperatingSystem.IsMacOS())
 				return;
 
+			var hadChrome = _macChrome is not null;
 			_macChrome ??= MacOSWindowChrome.TryCreate();
-			_macChrome?.ExtendContentIntoTitleBar(UseClientSideDecorations);
+
+			// Changing NSWindow.styleMask can rebuild its content hierarchy, so the backdrop is set again after it
+			// to keep the NSVisualEffectView behind the newly extended content view.
+			var styleChanged = _macChrome?.ExtendContentIntoTitleBar(UseClientSideDecorations) == true;
+			ApplyMacOSBackdrop(contentViewsRebuilt: styleChanged || hadChrome != (_macChrome is not null));
 			if (_macWindowTitle is not null)
 				_macChrome?.SetTitle(_macWindowTitle);
 			ApplyMacOSAppearance();
@@ -73,6 +88,53 @@ namespace Files.App
 				Closed += (_, _) => AppWindow.Closing -= OnMacAppWindowClosing;
 			}
 			ChromeChanged?.Invoke(this, EventArgs.Empty);
+		}
+
+		/// <summary>
+		/// Sets the window backdrop for the material chosen in the settings. Uno creates a native
+		/// <c>NSVisualEffectView</c> only for its built-in <c>MicaBackdrop</c> and <c>DesktopAcrylicBackdrop</c>, and
+		/// creates a new one each time the backdrop is set, so it is set only when something changed.
+		/// </summary>
+		private void ApplyMacOSBackdrop(bool contentViewsRebuilt)
+		{
+			if (_macBackdropSettings is null)
+			{
+				_macBackdropSettings = Ioc.Default.GetRequiredService<IUserSettingsService>();
+				_macBackdropSettings.OnSettingChangedEvent += OnMacBackdropSettingChanged;
+				Closed += OnMacBackdropWindowClosed;
+			}
+
+			var kind = MacOSBackdropPolicy.KindFor(_macBackdropSettings.AppearanceSettingsService.AppThemeBackdropMaterial);
+			if (!MacOSBackdropPolicy.NeedsNewBackdrop(_macBackdropKind, kind, contentViewsRebuilt))
+				return;
+
+			_macBackdropKind = kind;
+			SystemBackdrop = kind switch
+			{
+				MacOSBackdropKind.Mica => new MicaBackdrop { Kind = MicaKind.Base },
+				MacOSBackdropKind.MicaAlt => new MicaBackdrop { Kind = MicaKind.BaseAlt },
+				MacOSBackdropKind.Acrylic => new DesktopAcrylicBackdrop(),
+				_ => null,
+			};
+			ApplyMacBackdropNative(kind);
+		}
+
+		private void OnMacBackdropSettingChanged(object? sender, SettingChangedEventArgs e)
+		{
+			if (e.SettingName == nameof(IAppearanceSettingsService.AppThemeBackdropMaterial))
+				DispatcherQueue.TryEnqueue(() => ApplyMacOSBackdrop(contentViewsRebuilt: false));
+		}
+
+		private void OnMacBackdropWindowClosed(object sender, WindowEventArgs e)
+		{
+			Closed -= OnMacBackdropWindowClosed;
+			_macBackdropTimer?.Stop();
+			_macBackdropTimer = null;
+			if (_macBackdropSettings is not null)
+			{
+				_macBackdropSettings.OnSettingChangedEvent -= OnMacBackdropSettingChanged;
+				_macBackdropSettings = null;
+			}
 		}
 
 		/// <summary>
@@ -93,8 +155,59 @@ namespace Files.App
 		}
 
 		/// <summary>
-		/// Keeps the native <c>NSAppearance</c> in sync with the app theme so the title bar matches the app
-		/// rather than the system appearance.
+		/// Sets the theme background colour. With a backdrop it is drawn natively between the backdrop and the
+		/// content (see <see cref="MacOSWindowChrome.SetBackdropTint"/>); without one it stays a XAML brush.
+		/// </summary>
+		internal void SetMacBackgroundTint(Windows.UI.Color color)
+		{
+			_macBackgroundTint = color;
+			ApplyMacBackgroundTint();
+		}
+
+		private void ApplyMacBackgroundTint()
+		{
+			const string key = "App.Theme.BackgroundBrush";
+			var resources = Application.Current.Resources;
+			var native = MacOSBackdropPolicy.UsesNativeTint(_macBackdropKind ?? MacOSBackdropKind.None, _macChrome is not null);
+			if (native || _macBackgroundTint.A == 0)
+				resources.Remove(key);
+			else
+				resources[key] = new Microsoft.UI.Xaml.Media.SolidColorBrush(_macBackgroundTint);
+
+			var tint = native ? _macBackgroundTint : default;
+			_macChrome?.SetBackdropTint(tint.A, tint.R, tint.G, tint.B);
+		}
+
+		/// <summary>
+		/// Applies the native backdrop customisations once Uno has created its effect view, which happens
+		/// asynchronously after <see cref="Window.SystemBackdrop"/> is set.
+		/// </summary>
+		private void ApplyMacBackdropNative(MacOSBackdropKind kind)
+		{
+			ApplyMacBackgroundTint();
+			_macBackdropTimer?.Stop();
+			_macBackdropTimer = null;
+			if (_macChrome is null || !MacOSBackdropPolicy.OverridesMaterial(kind))
+				return;
+
+			_macBackdropTimer = DispatcherQueue.CreateTimer();
+			_macBackdropTimer.Interval = TimeSpan.FromMilliseconds(100);
+			var attempts = 0;
+			_macBackdropTimer.Tick += (timer, _) =>
+			{
+				if (_macChrome?.SetBackdropMaterial(MacMicaMaterial) != false || ++attempts >= 30)
+				{
+					timer.Stop();
+					// The tint has to sit above the effect view, which may not have existed on the first pass.
+					ApplyMacBackgroundTint();
+				}
+			};
+			_macBackdropTimer.Start();
+		}
+
+		/// <summary>
+		/// Keeps the native <c>NSAppearance</c> in sync with the app theme so the title bar and the
+		/// backdrop material match the app rather than the system appearance.
 		/// </summary>
 		private void ApplyMacOSAppearance()
 			=> _macChrome?.SetAppearance((Content as FrameworkElement)?.ActualTheme == ElementTheme.Dark);

@@ -77,6 +77,8 @@
         <Compile Include="../../src/Files.App/Utils/Global/BackupIndicatorShapes.cs" Link="Volumes/BackupIndicatorShapes.cs" />
         <Compile Include="../../src/Files.App/Utils/Storage/Helpers/LocationRootPath.cs" Link="Navigation/LocationRootPath.cs" />
         <Compile Include="../../src/Files.App/Utils/Global/MacOSIosDevicePath.cs" Link="Devices/MacOSIosDevicePath.cs" />
+        <Compile Include="../../src/Files.App/Data/Enums/BackdropMaterialType.cs" Link="Windowing/BackdropMaterialType.cs" />
+        <Compile Include="../../src/Files.App/Helpers/MacOSBackdropPolicy.cs" Link="Windowing/MacOSBackdropPolicy.cs" />
         <Compile Include="../../src/Files.App/Views/Shells/BaseShellPage.Navigation.cs" Link="Navigation/BaseShellPage.Navigation.cs" />
         <Compile Include="../../src/Files.App/Utils/Storage/Collection/SortingHelper.cs" Link="Listing/SortingHelper.cs" />
         <Compile Include="../../src/Files.App/Helpers/NaturalStringComparer.cs" Link="Listing/NaturalStringComparer.cs" />
