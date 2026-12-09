@@ -19,7 +19,7 @@ Twelfth public alpha, focused on very large folders, faster startup, freedesktop
 ### Known limitations
 
 - Native Wayland is preferred. Set `UNO_SKIA_HOST=x11` to use X11/XWayland. Touch-started drags are untested, and Wayland has no link drag action.
-- Audio and video previews depend on mpv. HTML previews depend on WebKitGTK 4.1 and a working sandbox. The Nix flake includes both preview backends and pins alpha11 until the alpha12 tarballs are published.
+- Audio and video previews depend on mpv. HTML previews depend on WebKitGTK 4.1 and a working sandbox. The Nix flake includes both preview backends and pins alpha12.
 - AT-SPI accessibility and Mica/Acrylic are unavailable. Plain Nix installs, AppImage and Flatpak keep root actions disabled.
 - Only GNOME's recent-files privacy switch is honoured, read once per launch; KDE's own recent-files setting is not read.
 
