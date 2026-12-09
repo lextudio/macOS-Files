@@ -4,7 +4,7 @@
 
 # LinuxFiles
 
-LinuxFiles is an independent Linux-only file manager built with C#/.NET 10 and Uno Platform's Skia desktop host. Alpha11 prefers native Wayland through the forked Uno 6.7.135-wayland.11 packages and falls back to X11/XWayland, without Windows or Wine.
+LinuxFiles is an independent Linux-only file manager built with C#/.NET 10 and Uno Platform's Skia desktop host. Alpha12 prefers native Wayland through the forked Uno 6.7.135-wayland.11 packages and falls back to X11/XWayland, without Windows or Wine.
 
 Based on [Files](https://github.com/files-community/Files) by the [Files Community](https://github.com/files-community) and its [contributors](https://github.com/files-community/Files/graphs/contributors), this fork is not affiliated with or endorsed by the Files Community. LinuxFiles has no Windows support or upstream sync. Individual upstream fixes may be brought over selectively with attribution; see the [upstream policy](../docs/linux-port/upstream-policy.md).
 
@@ -31,12 +31,12 @@ See the [showcase](../docs/linux-port/SHOWCASE.md) for screenshots and [packagin
 
 ## Install
 
-[![Latest release](https://img.shields.io/github/v/release/MemerGamer/LinuxFiles?include_prereleases&filter=linux-v*&label=release)](https://github.com/MemerGamer/LinuxFiles/releases/tag/linux-v0.1.0-alpha11)
+[![Latest release](https://img.shields.io/github/v/release/MemerGamer/LinuxFiles?include_prereleases&filter=linux-v*&label=release)](https://github.com/MemerGamer/LinuxFiles/releases/tag/linux-v0.1.0-alpha12)
 
 > [!NOTE]
-> **0.1.0-alpha11 is the eleventh public alpha release.** Expect rough edges and missing features, and keep backups of anything you care about. Please report problems in the [issue tracker](https://github.com/MemerGamer/LinuxFiles/issues).
+> **0.1.0-alpha12 is the twelfth public alpha release.** Expect rough edges and missing features, and keep backups of anything you care about. Please report problems in the [issue tracker](https://github.com/MemerGamer/LinuxFiles/issues).
 
-Grab the assets from the [0.1.0-alpha11 release page](https://github.com/MemerGamer/LinuxFiles/releases/tag/linux-v0.1.0-alpha11). Requirements: x86_64 Linux with Wayland or X11/XWayland; the packages are self-contained, so no .NET install is needed.
+Grab the assets from the [0.1.0-alpha12 release page](https://github.com/MemerGamer/LinuxFiles/releases/tag/linux-v0.1.0-alpha12). Requirements: x86_64 Linux with Wayland or X11/XWayland; the packages are self-contained, so no .NET install is needed.
 
 ### Arch Linux (AUR)
 
@@ -63,12 +63,12 @@ programs.linuxfiles = {
 };
 ```
 
-This installs a patched helper, a matching polkit action and trusted deployment manifest, and enables the pkexec wrapper. A session authentication agent is required. The flake pins alpha11, which supports this opt-in. A runtime-capability assertion rejects incompatible or unmarked package overrides. See [Nix packaging details](../docs/linux-port/packaging.md#nix-flake).
+This installs a patched helper, a matching polkit action and trusted deployment manifest, and enables the pkexec wrapper. A session authentication agent is required. The flake pins alpha11 until the alpha12 tarballs and checksums are published. Alpha11 supports this opt-in. A runtime-capability assertion rejects incompatible or unmarked package overrides. See [Nix packaging details](../docs/linux-port/packaging.md#nix-flake).
 
 ### AppImage
 
 ```sh
-curl -LO https://github.com/MemerGamer/LinuxFiles/releases/download/linux-v0.1.0-alpha11/Files-x86_64.AppImage
+curl -LO https://github.com/MemerGamer/LinuxFiles/releases/download/linux-v0.1.0-alpha12/Files-x86_64.AppImage
 chmod +x Files-x86_64.AppImage
 ./Files-x86_64.AppImage
 ```
@@ -78,7 +78,7 @@ Root actions remain disabled in the AppImage. Administrators can separately [pro
 ### Flatpak bundle
 
 ```sh
-curl -LO https://github.com/MemerGamer/LinuxFiles/releases/download/linux-v0.1.0-alpha11/Files-x86_64.flatpak
+curl -LO https://github.com/MemerGamer/LinuxFiles/releases/download/linux-v0.1.0-alpha12/Files-x86_64.flatpak
 flatpak install --user ./Files-x86_64.flatpak
 flatpak run io.github.memergamer.LinuxFiles
 ```
@@ -88,7 +88,7 @@ The bundle needs the `org.freedesktop.Platform//25.08` runtime and a configured 
 ### Tarball
 
 ```sh
-curl -LO https://github.com/MemerGamer/LinuxFiles/releases/download/linux-v0.1.0-alpha11/files-linux-x64.tar.gz
+curl -LO https://github.com/MemerGamer/LinuxFiles/releases/download/linux-v0.1.0-alpha12/files-linux-x64.tar.gz
 tar xzf files-linux-x64.tar.gz
 ./linux-x64/Files                      # run it in place
 ```
