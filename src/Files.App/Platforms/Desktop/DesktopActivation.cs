@@ -69,8 +69,7 @@ namespace Files.App
 			foreach (var target in targets)
 				await OpenTargetAsync(target);
 
-			if (!isFirstLaunch || hasMainPage)
-				window.Activate();
+			window.Activate();
 		}
 
 		private static List<PaneNavigationArguments> BuildTargets(DesktopLaunchOptions options)

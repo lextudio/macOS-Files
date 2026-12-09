@@ -67,7 +67,7 @@ namespace Files.App.Services
 		/// <inheritdoc/>
 		public async Task<ILookup<string, TaggedItemModel>> GetAllItemsGroupedByTagAsync(CancellationToken cancellationToken = default)
 		{
-			var allDbItems = FileTagsHelper.GetDbInstance().GetAll().ToList();
+			var allDbItems = await Task.Run(() => FileTagsHelper.GetDbInstance().GetAll().ToList(), cancellationToken);
 			var result = new List<(string TagUid, TaggedItemModel Model)>();
 
 			foreach (var dbItem in allDbItems)

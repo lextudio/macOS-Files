@@ -203,6 +203,14 @@ namespace Files.App.Services
 		}
 
 		/// <inheritdoc/>
+		public void PrepareResources()
+		{
+#if HAS_UNO
+			UpdateDesktopAppearanceResources();
+#endif
+		}
+
+		/// <inheritdoc/>
 		public void ApplyResources()
 		{
 #if HAS_UNO

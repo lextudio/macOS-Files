@@ -53,63 +53,22 @@ namespace Files.App
 			_isWindowIconInitialized = true;
 		}
 
-		internal async Task<bool> ActivateWithBackdropAsync()
+		/// <summary>
+		/// Prepares the root frame, app theme, desktop resources, and native window background
+		/// before <see cref="MainPage"/> is constructed or the window is activated/mapped.
+		/// </summary>
+		internal bool PrepareForActivation()
 		{
 			var rootFrame = EnsureWindowIsInitialized();
 			if (rootFrame is null)
 				return false;
 
-			// Submit the lightweight backdrop before showing the window with its normal animation.
-			using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.backdrop-commit", true))
-				await CompositionTarget.GetCompositorForCurrentThread().RequestCommitAsync();
-
-			var firstFrame = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-#if DESKTOP
-			// Uno Skia never raises CompositionTarget.Rendered (NotImplemented stub); the root frame loading is the closest signal
-			rootFrame.Loaded += OnLoaded;
-#else
-			CompositionTarget.Rendered += OnRendered;
-#endif
-			Closed += OnClosed;
-			try
-			{
-				using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.backdrop-activate", true))
-				{
-					Activate();
-					StartupMilestone.Log("window-activated");
-#if DESKTOP
-					if (rootFrame.IsLoaded)
-						firstFrame.TrySetResult(true);
-#endif
-					// Let the backdrop paint before main-page construction occupies the UI thread.
-					await firstFrame.Task;
-				}
-				StartupMilestone.Log("backdrop-shown");
-				return firstFrame.Task.Result;
-			}
-			finally
-			{
-#if DESKTOP
-				rootFrame.Loaded -= OnLoaded;
-#else
-				CompositionTarget.Rendered -= OnRendered;
-#endif
-				Closed -= OnClosed;
-			}
-
-#if DESKTOP
-			void OnLoaded(object sender, RoutedEventArgs args)
-				=> firstFrame.TrySetResult(true);
-#else
-			void OnRendered(object? sender, RenderedEventArgs args)
-			{
-				if (rootFrame.IsLoaded)
-					firstFrame.TrySetResult(true);
-			}
-#endif
-
-			void OnClosed(object sender, WindowEventArgs args)
-				=> firstFrame.TrySetResult(false);
+			var userSettingsService = Ioc.Default.GetRequiredService<IUserSettingsService>();
+			Ioc.Default.GetRequiredService<IResourcesService>().LoadAppResources(
+				userSettingsService.AppearanceSettingsService,
+				applyThemeToggle: false);
+			PrepareDesktopWindow();
+			return true;
 		}
 
 		public void ShowSplashScreen()
@@ -329,7 +288,7 @@ namespace Files.App
 					Ioc.Default.GetRequiredService<IAppThemeModeService>().SetAppThemeMode(this, callThemeModeChangedEvent: false);
 				}
 
-				if (SystemBackdrop is null)
+				if (SystemBackdrop is null && !OperatingSystem.IsLinux())
 				{
 					// Initialize the active material directly instead of transitioning from its inactive fallback.
 					var backdrop = new AppSystemBackdrop();
@@ -464,7 +423,8 @@ namespace Files.App
 		/// </summary>
 		internal Frame? EnsureRootFrame()
 		{
-			SystemBackdrop ??= new AppSystemBackdrop();
+			if (!OperatingSystem.IsLinux())
+				SystemBackdrop ??= new AppSystemBackdrop();
 			return EnsureWindowIsInitialized();
 		}
 

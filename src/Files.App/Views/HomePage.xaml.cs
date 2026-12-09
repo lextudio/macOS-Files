@@ -33,12 +33,18 @@ namespace Files.App.Views
 
 		private void HomePage_Loaded(object sender, RoutedEventArgs e)
 		{
-			if (ViewModel.ReloadWidgetsCommand.CanExecute(e))
+			DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
 			{
-				StartupMilestone.Log("home-widgets-start");
-				ViewModel.ReloadWidgetsCommand.Execute(e);
-				StartupMilestone.Log("home-widgets-sync-done");
-			}
+				if (!IsLoaded)
+					return;
+
+				if (ViewModel.ReloadWidgetsCommand.CanExecute(e))
+				{
+					StartupMilestone.Log("home-widgets-start");
+					ViewModel.ReloadWidgetsCommand.Execute(e);
+					StartupMilestone.Log("home-widgets-sync-done");
+				}
+			});
 		}
 
 		// Methods

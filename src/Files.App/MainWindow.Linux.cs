@@ -44,6 +44,14 @@ namespace Files.App
 			_ => string.Empty,
 		});
 
+		internal void PrepareDesktopWindow()
+		{
+			if (!OperatingSystem.IsLinux())
+				return;
+
+			InitializeChrome();
+		}
+
 		public void InitializeChrome()
 		{
 			if (!OperatingSystem.IsLinux())
@@ -85,7 +93,9 @@ namespace Files.App
 				var appearance = Ioc.Default.GetRequiredService<IAppearanceSettingsService>();
 				_appearanceChanged = (_, e) =>
 				{
-					if (e.PropertyName is nameof(IAppearanceSettingsService.WindowOpacity) or nameof(IAppearanceSettingsService.BackdropMode) or nameof(IAppearanceSettingsService.BackgroundOpacity))
+					if (e.PropertyName is nameof(IAppearanceSettingsService.WindowOpacity) or nameof(IAppearanceSettingsService.BackdropMode) or nameof(IAppearanceSettingsService.BackgroundOpacity)
+						or nameof(IAppearanceSettingsService.AppThemeMode) or nameof(IAppearanceSettingsService.ColourSource) or nameof(IAppearanceSettingsService.UseAdwaitaTheme)
+						or nameof(IAppearanceSettingsService.AppThemeBackgroundColor))
 						DispatcherQueue.TryEnqueue(ApplyDesktopWindowOpacity);
 				};
 				appearance.PropertyChanged += _appearanceChanged;
@@ -94,7 +104,6 @@ namespace Files.App
 				X11AppearanceSupport.Changed += _systemAppearanceChanged;
 			}
 			ApplyDesktopWindowOpacity();
-			Ioc.Default.GetRequiredService<IResourcesService>().ApplyResources();
 			ChromeChanged?.Invoke(this, EventArgs.Empty);
 		}
 
@@ -105,9 +114,44 @@ namespace Files.App
 			var support = X11AppearanceSupport.Current;
 			_desktopChrome?.SetWindowOpacity(!highContrast && support.WindowOpacity == OpacitySupport.Supported ? appearance.WindowOpacity : 1);
 			var mode = support.Resolve(appearance.BackdropMode, highContrast);
-			Uno.UI.Xaml.WindowHelper.SetBackground(this, new SolidColorBrush(mode == BackdropMode.Solid ?
-				(appearance.AppThemeMode == "Dark" || appearance.AppThemeMode == "Default" && Files.Platform.Linux.Theme.LinuxColorScheme.IsDark ? Colors.Black : Colors.White) : Colors.Transparent));
+			var backgroundColor = mode == BackdropMode.Solid
+				? ResolveSolidBackgroundColor(appearance, highContrast)
+				: Colors.Transparent;
+			var brush = new SolidColorBrush(backgroundColor);
+			Uno.UI.Xaml.WindowHelper.SetBackground(this, brush);
+			if (Content is Microsoft.UI.Xaml.Controls.Control rootControl)
+				rootControl.Background = brush;
 			_desktopChrome?.SetBlur(mode == BackdropMode.Blur);
+		}
+
+		private static Windows.UI.Color ResolveSolidBackgroundColor(IAppearanceSettingsService appearance, bool highContrast)
+		{
+			if (highContrast)
+				return Colors.Black;
+
+			var systemDark = Ioc.Default.GetService<ISystemAppearanceService>()?.Current.IsDark
+				?? Files.Platform.Linux.Theme.LinuxColorScheme.IsDark;
+			var dark = appearance.AppThemeMode == "Dark" || (appearance.AppThemeMode == "Default" && systemDark);
+
+			var resource = FindThemeResource(Application.Current.Resources, dark ? "Dark" : "Light", "App.Theme.BackgroundBrush");
+			if (resource is SolidColorBrush brush && brush.Color.A > 0)
+				return brush.Color;
+			if (resource is Windows.UI.Color color && color.A > 0)
+				return color;
+
+			return dark ? Windows.UI.Color.FromArgb(255, 32, 32, 32) : Windows.UI.Color.FromArgb(255, 243, 243, 243);
+		}
+
+		private static object? FindThemeResource(ResourceDictionary dictionary, string theme, string key)
+		{
+			if (dictionary.Keys.Contains(key))
+				return dictionary[key];
+			if (dictionary.ThemeDictionaries.TryGetValue(theme, out var themed) && themed is ResourceDictionary resources && resources.Keys.Contains(key))
+				return resources[key];
+			foreach (var merged in dictionary.MergedDictionaries.Reverse())
+				if (FindThemeResource(merged, theme, key) is { } value)
+					return value;
+			return null;
 		}
 
 		public void SetClientSideDecorations(bool enabled)

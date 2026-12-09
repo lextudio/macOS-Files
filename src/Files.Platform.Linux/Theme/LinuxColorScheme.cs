@@ -59,6 +59,20 @@ namespace Files.Platform.Linux.Theme
 		}
 
 		/// <summary>
+		/// Returns the cached preference when initialization already ran, otherwise initializes once.
+		/// </summary>
+		public static bool EnsureInitialized()
+		{
+			lock (_gate)
+			{
+				if (_isDark is { } cached && (_watching || _watchStarting || OverrideValue() is not null))
+					return cached;
+			}
+
+			return Initialize();
+		}
+
+		/// <summary>
 		/// Gets the <c>FILES_COLOR_SCHEME</c> override, if one is set. It wins over every detection source.
 		/// </summary>
 		public static bool? ForcedIsDark => OverrideValue();

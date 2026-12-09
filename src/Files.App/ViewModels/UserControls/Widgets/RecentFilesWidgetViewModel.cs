@@ -19,6 +19,7 @@ namespace Files.App.ViewModels.UserControls.Widgets
 
 		private readonly SemaphoreSlim _refreshRecentFilesSemaphore;
 		private CancellationTokenSource _refreshRecentFilesCTS;
+		private Task? _inFlightRefresh;
 
 		// Properties
 
@@ -77,7 +78,17 @@ namespace Files.App.ViewModels.UserControls.Widgets
 
 		// Methods
 
-		public async Task RefreshWidgetAsync()
+		public Task RefreshWidgetAsync()
+		{
+			if (_inFlightRefresh is { IsCompleted: false } existing)
+				return existing;
+
+			var task = RefreshWidgetCoreAsync();
+			_inFlightRefresh = task;
+			return task;
+		}
+
+		private async Task RefreshWidgetCoreAsync()
 		{
 			// Off the UI thread: the session preference is read with a bounded gsettings call (once per process)
 			IsRecentFilesDisabledInWindows = !await Task.Run(CheckIsRecentItemsEnabled);

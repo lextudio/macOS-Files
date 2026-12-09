@@ -72,24 +72,18 @@ namespace Files.App
 					AppModel = Ioc.Default.GetRequiredService<AppModel>();
 				}
 
+				var mainWindow = MainWindow.Instance;
 				using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.restore-placement", true))
-					MainWindow.Instance.RestorePlacement(Ioc.Default.GetRequiredService<Files.Platform.Abstractions.ILocalSettingsStore>());
-				MainWindow.Instance.Closed += Window_Closed;
-				MainWindow.Instance.Activated += Window_Activated;
+					mainWindow.RestorePlacement(Ioc.Default.GetRequiredService<Files.Platform.Abstractions.ILocalSettingsStore>());
+				mainWindow.Closed += Window_Closed;
+				mainWindow.Activated += Window_Activated;
 
-				using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.first-backdrop", true))
+				using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.prepare-window", true))
 				{
-					if (!await MainWindow.Instance.ActivateWithBackdropAsync())
+					if (!mainWindow.PrepareForActivation())
 						return;
 				}
 
-				using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.terminal-availability", true))
-					RootActionsHelper.InitializeTerminalAvailability();
-				if (AppLifecycleHelper.AppEnvironment is not AppEnvironment.Dev)
-				{
-					using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.sentry-config", true))
-						AppLifecycleHelper.ConfigureSentry();
-				}
 				UiResponsivenessProbe.Start(UiDispatcher!);
 
 				Logger.LogInformation("App launched (desktop).");
@@ -104,15 +98,32 @@ namespace Files.App
 				using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.cmdline-parse", true))
 					launchOptions = Files.App.Utils.CommandLine.DesktopCommandLine.Parse(Program.LaunchArguments, Environment.CurrentDirectory);
 				if (launchOptions.IsEmpty)
-					await MainWindow.Instance.InitializeApplicationAsync(null);
+					await mainWindow.InitializeApplicationAsync(null);
 				else
 					await DesktopActivation.ApplyAsync(launchOptions, isFirstLaunch: true);
+
+				using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.window-activate", true))
+				{
+					mainWindow.Activate();
+					StartupMilestone.Log("window-activated");
+				}
 
 				using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.instance-listener", true))
 					StartInstanceRequestListener();
 
-				using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.app-components-sync", true))
-					await AppLifecycleHelper.InitializeAppComponentsAsync();
+				// Non-critical startup services run after the window has been activated with MainPage ready.
+				UiDispatcher!.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+				{
+					using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.terminal-availability", true))
+						RootActionsHelper.InitializeTerminalAvailability();
+					if (AppLifecycleHelper.AppEnvironment is not AppEnvironment.Dev)
+					{
+						using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.sentry-config", true))
+							AppLifecycleHelper.ConfigureSentry();
+					}
+					using (var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.app-components-sync", true))
+						_ = AppLifecycleHelper.InitializeAppComponentsAsync();
+				});
 
 				StartupMilestone.Log("activation-done");
 			}

@@ -27,7 +27,9 @@ namespace Files.App.ViewModels
 		private IGeneralSettingsService GeneralSettingsService { get; } = Ioc.Default.GetRequiredService<IGeneralSettingsService>();
 		private INetworkService NetworkService { get; } = Ioc.Default.GetRequiredService<INetworkService>();
 		private IUserSettingsService UserSettingsService { get; } = Ioc.Default.GetRequiredService<IUserSettingsService>();
+#if !DESKTOP
 		private IResourcesService ResourcesService { get; } = Ioc.Default.GetRequiredService<IResourcesService>();
+#endif
 		private DrivesViewModel DrivesViewModel { get; } = Ioc.Default.GetRequiredService<DrivesViewModel>();
 		public ShelfViewModel ShelfViewModel { get; } = Ioc.Default.GetRequiredService<ShelfViewModel>();
 
@@ -167,9 +169,7 @@ namespace Files.App.ViewModels
 
 		public bool ShowToolbar =>
 			AppearanceSettingsService.ShowToolbar &&
-			context.PageType is not ContentPageTypes.Home &&
-			context.PageType is not ContentPageTypes.ReleaseNotes &&
-			context.PageType is not ContentPageTypes.Settings;
+			context.PageType is not ContentPageTypes.None and not ContentPageTypes.Home and not ContentPageTypes.ReleaseNotes and not ContentPageTypes.Settings;
 
 		private bool canShowPrompts;
 
@@ -388,8 +388,10 @@ namespace Files.App.ViewModels
 				startupTabsTcs.TrySetResult();
 			}
 
-			// Load the app theme resources
+#if !DESKTOP
+			// Desktop startup prepares resources before MainPage construction to avoid a mid-startup theme toggle.
 			ResourcesService.LoadAppResources(AppearanceSettingsService);
+#endif
 
 			await Task.WhenAll(
 				DrivesViewModel.UpdateDrivesAsync(),

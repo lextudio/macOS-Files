@@ -230,6 +230,9 @@ namespace Files.App.ViewModels
 
 		public bool CanAddWidget(string widgetName)
 		{
+			if (MainWindow.Instance.DispatcherQueue.HasThreadAccess)
+				return !WidgetItems.Any(item => item.WidgetItemModel.WidgetName == widgetName);
+
 			return MainWindow.Instance.DispatcherQueue.EnqueueOrInvokeAsync(() =>
 			{
 				return !(WidgetItems.Any((item) => item.WidgetItemModel.WidgetName == widgetName));

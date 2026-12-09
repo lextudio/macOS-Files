@@ -34,7 +34,7 @@ namespace Files.Platform.Linux.Theme
 		public event EventHandler? Changed;
 
 		public LinuxSystemAppearanceService()
-			: this(() => LinuxColorScheme.IsDark, ReadGtkAsync, LinuxColorScheme.Initialize(), true)
+			: this(() => LinuxColorScheme.IsDark, ReadGtkAsync, LinuxColorScheme.EnsureInitialized(), true)
 		{
 		}
 

@@ -54,6 +54,9 @@ namespace Files.App
 		public App()
 		{
 			StartupMilestone.Log("app-ctor-enter");
+#if DESKTOP && !DESKTOP_MACOS
+			ApplyInitialRequestedTheme();
+#endif
 			using var trace = Files.Platform.Abstractions.Diagnostics.PerformanceTrace.Begin("startup.app-resources", true);
 			InitializeComponent();
 			StartupMilestone.Log("app-resources-done");
@@ -93,5 +96,31 @@ namespace Files.App
 			if (_LastOpenedFlyout == flyoutBase)
 				_LastOpenedFlyout = null;
 		}
+
+#if DESKTOP && !DESKTOP_MACOS
+		/// <summary>
+		/// Seeds <see cref="Application.RequestedTheme"/> before <c>InitializeComponent()</c> so the XAML
+		/// root and theme dictionaries start in the user's effective scheme instead of flashing Light.
+		/// </summary>
+		private void ApplyInitialRequestedTheme()
+		{
+			try
+			{
+				var settingsPath = new Files.Platform.Linux.LinuxAppDataPaths().UserSettingsFilePath;
+				var mode = Files.Platform.Linux.Theme.StartupThemeReader.ReadAppThemeMode(settingsPath);
+				var isDark = mode switch
+				{
+					"Dark" => true,
+					"Light" => false,
+					_ => Files.Platform.Linux.Theme.LinuxColorScheme.EnsureInitialized(),
+				};
+				RequestedTheme = isDark ? ApplicationTheme.Dark : ApplicationTheme.Light;
+			}
+			catch
+			{
+				// AppThemeModeService still resolves and applies the window root theme after DI init.
+			}
+		}
+#endif
 	}
 }

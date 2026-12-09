@@ -8,7 +8,7 @@ namespace Files.App.Helpers
 		/// <summary>
 		/// Loads the resource styles from settings
 		/// </summary>
-		public static void LoadAppResources(this IResourcesService service, IAppearanceSettingsService appearance)
+		public static void LoadAppResources(this IResourcesService service, IAppearanceSettingsService appearance, bool applyThemeToggle = true)
 		{
 			var appThemeBackgroundColor = appearance.AppThemeBackgroundColor;
 			var appThemeAddressBarBackgroundColor = appearance.AppThemeAddressBarBackgroundColor;
@@ -107,7 +107,10 @@ namespace Files.App.Helpers
 			if (appThemeFontFamily != Constants.Appearance.StandardFont)
 				service.SetAppThemeFontFamily(appThemeFontFamily);
 
-			service.ApplyResources();
+			if (applyThemeToggle)
+				service.ApplyResources();
+			else
+				service.PrepareResources();
 		}
 	}
 }

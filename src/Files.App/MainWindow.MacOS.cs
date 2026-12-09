@@ -36,6 +36,21 @@ namespace Files.App
 
 		internal static string FormatRootModeTitle(string title) => title;
 
+		internal void PrepareDesktopWindow()
+		{
+			if (!OperatingSystem.IsMacOS())
+				return;
+
+			var isDark = (Content as FrameworkElement)?.ActualTheme == ElementTheme.Dark;
+			var color = isDark
+				? Windows.UI.Color.FromArgb(255, 32, 32, 32)
+				: Windows.UI.Color.FromArgb(255, 243, 243, 243);
+			var brush = new Microsoft.UI.Xaml.Media.SolidColorBrush(color);
+			Uno.UI.Xaml.WindowHelper.SetBackground(this, brush);
+			if (Content is Microsoft.UI.Xaml.Controls.Control rootControl)
+				rootControl.Background = brush;
+		}
+
 		public void InitializeChrome()
 		{
 			if (!OperatingSystem.IsMacOS())

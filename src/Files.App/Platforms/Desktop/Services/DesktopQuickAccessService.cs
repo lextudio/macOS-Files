@@ -145,9 +145,10 @@ namespace Files.App.Services.Desktop
 			}
 		}
 
-		public Task<IEnumerable<ShellFileItem>> GetPinnedFoldersAsync()
+		public async Task<IEnumerable<ShellFileItem>> GetPinnedFoldersAsync()
 		{
-			IEnumerable<ShellFileItem> result = Read().Select(path => new ShellFileItem
+			var folders = await Task.Run(Read).ConfigureAwait(false);
+			return folders.Select(path => new ShellFileItem
 			{
 				IsFolder = true,
 				FilePath = path,
@@ -155,8 +156,6 @@ namespace Files.App.Services.Desktop
 					?? (path == Constants.UserEnvironmentPaths.RecycleBinPath ? Strings.RecycleBin.GetLocalizedResource() : Path.GetFileName(path.TrimEnd('/'))),
 				Properties = new() { ["System.Home.IsPinned"] = true }
 			}).ToList();
-
-			return Task.FromResult(result);
 		}
 
 		public Task PinToSidebarAsync(string folderPath) => PinToSidebarAsync([folderPath]);

@@ -187,5 +187,58 @@ namespace Files.Platform.Tests.Theme
 				Environment.SetEnvironmentVariable("FILES_COLOR_SCHEME", forced);
 			}
 		}
+
+		[TestMethod]
+		[DataRow("{\"AppThemeMode\":\"Dark\"}", "Dark")]
+		[DataRow("{\"AppThemeMode\":\"Light\"}", "Light")]
+		[DataRow("{\"AppThemeMode\":\"Default\"}", "Default")]
+		[DataRow("{\"AppThemeMode\":\"Unknown\"}", "Default")]
+		[DataRow("{}", "Default")]
+		[DataRow("not-json", "Default")]
+		public void StartupThemeReader_ReadsValidModesAndFallsBackToDefault(string json, string expected)
+		{
+			var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"files-theme-test-{Guid.NewGuid():N}");
+			Directory.CreateDirectory(tempDir);
+			var path = System.IO.Path.Combine(tempDir, "user_settings.json");
+			try
+			{
+				File.WriteAllText(path, json);
+				Assert.AreEqual(expected, StartupThemeReader.ReadAppThemeMode(path));
+			}
+			finally
+			{
+				Directory.Delete(tempDir, recursive: true);
+			}
+		}
+
+		[TestMethod]
+		public void StartupThemeReader_MissingFileFallsBackToDefault()
+		{
+			var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"missing-{Guid.NewGuid():N}.json");
+			Assert.AreEqual("Default", StartupThemeReader.ReadAppThemeMode(path));
+		}
+
+		[TestMethod]
+		public void EnsureInitialized_ReusesCachedSchemeOnceWatchStarted()
+		{
+			var type = typeof(LinuxColorScheme);
+			const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Static;
+			var fields = new[] { "_isDark", "_watching", "_watchStarting" };
+			var saved = Array.ConvertAll(fields, name => type.GetField(name, flags)!.GetValue(null));
+			var forced = Environment.GetEnvironmentVariable("FILES_COLOR_SCHEME");
+			try
+			{
+				Environment.SetEnvironmentVariable("FILES_COLOR_SCHEME", null);
+				type.GetField("_isDark", flags)!.SetValue(null, true);
+				type.GetField("_watching", flags)!.SetValue(null, true);
+				Assert.IsTrue(LinuxColorScheme.EnsureInitialized());
+			}
+			finally
+			{
+				for (var i = 0; i < fields.Length; i++)
+					type.GetField(fields[i], flags)!.SetValue(null, saved[i]);
+				Environment.SetEnvironmentVariable("FILES_COLOR_SCHEME", forced);
+			}
+		}
 	}
 }

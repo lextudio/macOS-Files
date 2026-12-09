@@ -11,6 +11,11 @@ namespace Files.App.Data.Contracts
 	public interface IResourcesService
 	{
 		/// <summary>
+		/// Updates resource dictionary overrides without toggling the live visual tree's theme.
+		/// </summary>
+		void PrepareResources();
+
+		/// <summary>
 		/// Applies updated resource styles
 		/// </summary>
 		void ApplyResources();
