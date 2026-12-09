@@ -33,6 +33,13 @@ namespace Files.App.Helpers
 		public static bool NeedsNewBackdrop(MacOSBackdropKind? current, MacOSBackdropKind wanted, bool contentViewsRebuilt)
 			=> contentViewsRebuilt || current != wanted;
 
+		/// <summary>
+		/// Returns whether the window gets a solid themed background before it is first shown. It hides the unpainted
+		/// window while the app starts, but it would also cover a backdrop, so it is used only without one.
+		/// </summary>
+		public static bool UsesSolidWindowBackground(MacOSBackdropKind kind)
+			=> kind == MacOSBackdropKind.None;
+
 		/// <summary>Returns whether Uno's material is replaced natively: its Mica materials are nearly opaque.</summary>
 		public static bool OverridesMaterial(MacOSBackdropKind kind)
 			=> kind is MacOSBackdropKind.Mica or MacOSBackdropKind.MicaAlt;

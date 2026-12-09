@@ -20,6 +20,14 @@ namespace Files.Platform.Tests.Windowing
 			=> Assert.AreEqual(expected, MacOSBackdropPolicy.KindFor(material));
 
 		[TestMethod]
+		[DataRow(MacOSBackdropKind.None, true)]
+		[DataRow(MacOSBackdropKind.Mica, false)]
+		[DataRow(MacOSBackdropKind.MicaAlt, false)]
+		[DataRow(MacOSBackdropKind.Acrylic, false)]
+		public void OnlyAWindowWithoutABackdropGetsASolidBackground(MacOSBackdropKind kind, bool expected)
+			=> Assert.AreEqual(expected, MacOSBackdropPolicy.UsesSolidWindowBackground(kind));
+
+		[TestMethod]
 		public void EveryMaterialOfTheSettingIsMapped()
 		{
 			// A material added later must be given a backdrop on purpose rather than fall through to none

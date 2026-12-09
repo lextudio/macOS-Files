@@ -51,6 +51,10 @@ namespace Files.App
 			if (!OperatingSystem.IsMacOS())
 				return;
 
+			var material = Ioc.Default.GetRequiredService<IUserSettingsService>().AppearanceSettingsService.AppThemeBackdropMaterial;
+			if (!MacOSBackdropPolicy.UsesSolidWindowBackground(MacOSBackdropPolicy.KindFor(material)))
+				return;
+
 			var isDark = (Content as FrameworkElement)?.ActualTheme == ElementTheme.Dark;
 			var color = isDark
 				? Windows.UI.Color.FromArgb(255, 32, 32, 32)
@@ -111,6 +115,9 @@ namespace Files.App
 				return;
 
 			_macBackdropKind = kind;
+			if (!MacOSBackdropPolicy.UsesSolidWindowBackground(kind))
+				ClearSolidWindowBackground();
+
 			SystemBackdrop = kind switch
 			{
 				MacOSBackdropKind.Mica => new MicaBackdrop { Kind = MicaKind.Base },
@@ -119,6 +126,18 @@ namespace Files.App
 				_ => null,
 			};
 			ApplyMacBackdropNative(kind);
+		}
+
+		/// <summary>
+		/// Removes the solid background <see cref="PrepareDesktopWindow"/> set when the app started without a
+		/// backdrop, so that a backdrop chosen later in the settings is not covered by it.
+		/// </summary>
+		private void ClearSolidWindowBackground()
+		{
+			var transparent = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
+			Uno.UI.Xaml.WindowHelper.SetBackground(this, transparent);
+			if (Content is Microsoft.UI.Xaml.Controls.Control rootControl)
+				rootControl.Background = transparent;
 		}
 
 		private void OnMacBackdropSettingChanged(object? sender, SettingChangedEventArgs e)
