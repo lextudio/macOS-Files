@@ -1,7 +1,6 @@
 ﻿// Copyright (c) Files Community
 // Licensed under the MIT License.
 
-using CommunityToolkit.WinUI.Helpers;
 using Microsoft.UI;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Media;
@@ -17,7 +16,7 @@ namespace Files.App.Converters
 
 			try
 			{
-				return new SolidColorBrush(strValue.ToColor());
+				return new SolidColorBrush(strValue.ParseColor());
 			}
 			catch (FormatException)
 			{

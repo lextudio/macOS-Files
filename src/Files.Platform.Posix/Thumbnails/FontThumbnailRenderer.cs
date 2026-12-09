@@ -98,7 +98,7 @@ namespace Files.Platform.Posix.Thumbnails
 				var canvas = surface.Canvas;
 				canvas.Clear(SKColors.Transparent);
 				var baseline = (pixelSize - (metrics.Descent - metrics.Ascent)) / 2f - metrics.Ascent;
-				canvas.DrawText(sample, (pixelSize - width) / 2f, baseline, font, paint);
+				canvas.DrawText(sample, (pixelSize - width) / 2f, baseline, SKTextAlign.Left, font, paint);
 				canvas.Flush();
 
 				using var image = surface.Snapshot();

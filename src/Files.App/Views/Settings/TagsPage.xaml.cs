@@ -1,6 +1,7 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Files.App.Extensions;
 using CommunityToolkit.WinUI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -127,7 +128,7 @@ namespace Files.App.Views.Settings
 
 			editingTag.CanCommit = editingTag.IsNameValid && (
 				editingTag.NewName != editingTag.Tag.Name ||
-				CommunityToolkit.WinUI.Helpers.ColorHelper.ToHex(sender.Color) != editingTag.Tag.Color
+				sender.Color.ToHexString() != editingTag.Tag.Color
 			);
 		}
 

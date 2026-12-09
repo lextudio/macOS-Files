@@ -14,7 +14,8 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="CommunityToolkit.WinUI.Extensions" />
+        <!--  CommunityToolkit.Uno.* since the toolkit's per-framework pack split (assembly names unchanged)  -->
+        <PackageReference Include="CommunityToolkit.Uno.Extensions" />
     </ItemGroup>
 
     <!--  Uno Platform (Skia desktop) target  -->

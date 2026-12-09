@@ -32,6 +32,10 @@
         <!--  Precompile (ReadyToRun) published Linux builds to reduce startup JIT work. Composite stays off (self-contained Uno assemblies)  -->
         <PublishReadyToRun Condition="'$(Configuration)' != 'Debug' and '$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
         <PublishReadyToRunComposite>false</PublishReadyToRunComposite>
+        <!--  Uno 7's BindableTypeProviders generator still emits references to the removed 'Uno'
+             assembly when stale CommunityToolkit packages are in the graph (unoplatform/uno#24297);
+             Files uses compiled x:Bind, so the reflection providers are not needed.  -->
+        <UnoDisableBindableTypeProvidersGeneration>true</UnoDisableBindableTypeProvidersGeneration>
     </PropertyGroup>
 
     <ItemGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)'">
@@ -60,15 +64,18 @@
     <ItemGroup>
         <PackageReference Include="ByteSize" />
         <PackageReference Include="CommunityToolkit.Mvvm" />
-        <PackageReference Include="CommunityToolkit.WinUI.Behaviors" />
-        <PackageReference Include="CommunityToolkit.WinUI.Controls.ColorPicker" />
-        <PackageReference Include="CommunityToolkit.WinUI.Controls.Primitives" />
-        <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" />
-        <PackageReference Include="CommunityToolkit.WinUI.Controls.Sizers" />
-        <PackageReference Include="CommunityToolkit.WinUI.Converters" />
-        <PackageReference Include="CommunityToolkit.WinUI.Extensions" />
-        <PackageReference Include="CommunityToolkit.WinUI.Helpers" />
-        <PackageReference Include="CommunityToolkit.WinUI.Triggers" />
+        <!--  The toolkit's Uno packages use the CommunityToolkit.Uno.* ids since the per-framework pack
+             split; assembly names stay CommunityToolkit.WinUI.*, so code and XAML namespaces are unchanged.  -->
+        <PackageReference Include="CommunityToolkit.Uno.Controls.ColorPicker" />
+        <PackageReference Include="CommunityToolkit.Uno.Controls.Primitives" />
+        <PackageReference Include="CommunityToolkit.Uno.Controls.SettingsControls" />
+        <PackageReference Include="CommunityToolkit.Uno.Controls.Sizers" />
+        <PackageReference Include="CommunityToolkit.Uno.Converters" />
+        <PackageReference Include="CommunityToolkit.Uno.Extensions" />
+        <PackageReference Include="CommunityToolkit.Uno.Helpers" />
+        <PackageReference Include="CommunityToolkit.Uno.Triggers" />
+        <!--  Icon font assets (SymbolThemeFontFamily resolves uno-fluentui-assets.ttf from it)  -->
+        <PackageReference Include="Uno.Fonts.Fluent" />
         <PackageReference Include="DiscUtils.Udf" />
         <PackageReference Include="FluentFTP" />
         <PackageReference Include="LibGit2Sharp" />
@@ -88,16 +95,23 @@
         <PackageReference Include="Markdig" />
         <PackageReference Include="ColorCode.Core" />
         <PackageReference Include="Uno.WinUI" />
-        <PackageReference Include="Uno.Microsoft.Xaml.Behaviors.WinUI.Managed" />
+        <PackageReference Include="Uno.Microsoft.Xaml.Behaviors.Interactivity.WinUI" />
         <ProjectReference Include="..\Files.App.UnoVirtualization\Files.App.UnoVirtualization.csproj" />
     </ItemGroup>
 
     <!--  Desktop rendering backend: X11 on Linux, AppKit on macOS  -->
+    <ItemGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)'">
+        <!--  The Skia composition backend is a separate package since Uno 7 (implicit Uno packages are disabled here)  -->
+        <PackageReference Include="Uno.WinUI.Composition.Skia" />
+    </ItemGroup>
     <ItemGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)' And '$(FilesDesktopOS)' != 'macOS'">
-        <PackageReference Include="Uno.WinUI.Runtime.Skia.X11" />
+        <PackageReference Include="Uno.WinUI.Runtime.X11" />
+        <!--  No runtime package pulls the HarfBuzz natives since Uno 7; text shaping needs them  -->
+        <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" />
     </ItemGroup>
     <ItemGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)' And '$(FilesDesktopOS)' == 'macOS'">
-        <PackageReference Include="Uno.WinUI.Runtime.Skia.MacOS" />
+        <PackageReference Include="Uno.WinUI.Runtime.MacOS" />
+        <PackageReference Include="HarfBuzzSharp.NativeAssets.macOS" />
     </ItemGroup>
 
     <!--  Native Wayland host (default for the Linux desktop target, see Directory.Build.props); X11 stays the fallback  -->
@@ -106,7 +120,7 @@
         <DefineConstants Condition="'$(FilesUnoX11NativeDrag)' == 'true'">$(DefineConstants);UNO_X11_NATIVE_DRAG</DefineConstants>
     </PropertyGroup>
     <ItemGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)' And '$(FilesUseUnoWayland)' == 'true'">
-        <PackageReference Include="Uno.WinUI.Runtime.Skia.Wayland" />
+        <PackageReference Include="Uno.WinUI.Runtime.Wayland" />
     </ItemGroup>
 
     <ItemGroup Condition="'$(TargetFramework)' == '$(DesktopTargetFramework)' And '$(FilesDesktopOS)' == 'macOS'">

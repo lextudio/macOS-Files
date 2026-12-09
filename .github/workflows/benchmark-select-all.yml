@@ -44,17 +44,15 @@ jobs:
       with:
         global-json-file: global.json
 
-    - name: Check Uno package downloader (offline)
-      run: python3 build/tests/test-fetch-uno-wayland.py
-
-    - name: Fetch verified Uno Wayland packages
-      run: build/fetch-uno-wayland.sh
+    #  7.2 official-Uno trial (#227): the fork downloader steps are removed; packages restore from nuget.org.
+    #  Restore them when reverting to the fork cohort: test-fetch-uno-wayland.py, fetch-uno-wayland.sh and
+    #  clear-uno-wayland-cache.sh before the first build.
 
     - name: Cache NuGet packages
       uses: actions/cache@v4
       with:
         path: ~/.nuget/packages
-        key: ${{ runner.os }}-nuget-bench-${{ hashFiles('**/Directory.Packages.props', 'Directory.Build.props', 'nuget.wayland.config', 'build/uno-wayland-packages.sha256') }}
+        key: ${{ runner.os }}-nuget-bench-${{ hashFiles('**/Directory.Packages.props', 'Directory.Build.props') }}
         restore-keys: |
           ${{ runner.os }}-nuget-
 

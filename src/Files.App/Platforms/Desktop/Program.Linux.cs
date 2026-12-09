@@ -115,14 +115,21 @@ namespace Files.App
 			hostBuilder = hostBuilder.UseWayland();
 #endif
 			var host = hostBuilder
-				.UseX11(x11 => x11.RenderingBackend(renderingBackend switch
+				// X11RenderingBackend.Default was removed in Uno 7: with no forced backend the host picks its own order.
+				.UseX11(x11 =>
 				{
-					RenderingBackendChoice.Software => X11RenderingBackend.Software,
-					RenderingBackendChoice.OpenGL => X11RenderingBackend.OpenGL,
-					RenderingBackendChoice.OpenGLES => X11RenderingBackend.OpenGLES,
-					RenderingBackendChoice.Vulkan => X11RenderingBackend.Vulkan,
-					_ => X11RenderingBackend.Default,
-				}))
+					if (renderingBackend != RenderingBackendChoice.Default)
+					{
+						x11.ForceRenderingBackend(renderingBackend switch
+						{
+							RenderingBackendChoice.Software => X11RenderingBackend.Software,
+							RenderingBackendChoice.OpenGL => X11RenderingBackend.OpenGL,
+							RenderingBackendChoice.OpenGLES => X11RenderingBackend.OpenGLES,
+							RenderingBackendChoice.Vulkan => X11RenderingBackend.Vulkan,
+							_ => X11RenderingBackend.Software,
+						});
+					}
+				})
 				.Build();
 
 			StartupMilestone.Log("host-run-start");

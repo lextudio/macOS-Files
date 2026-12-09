@@ -1,7 +1,6 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
-using CommunityToolkit.WinUI.Helpers;
 using Files.App.Controls;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -58,7 +57,7 @@ namespace Files.App.Data.Items
 				{
 					Data = (Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry), (string)Application.Current.Resources["App.Theme.PathIcon.FilledTag"]),
 					Foreground = new SolidColorBrush((FileTag
-						?? throw new InvalidOperationException("The file tag has not been initialized.")).Color.ToColor())
+						?? throw new InvalidOperationException("The file tag has not been initialized.")).Color.ParseColor())
 				};
 				return source.CreateIconElement();
 			}

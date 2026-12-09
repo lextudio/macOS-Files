@@ -4,7 +4,7 @@
     "rollForward": "latestMajor"
   },
   "msbuild-sdks": {
-    "Uno.Sdk": "6.7.30"
+    "Uno.Sdk": "7.1.0-dev.63"
   },
   "test": {
     "runner": "Microsoft.Testing.Platform"

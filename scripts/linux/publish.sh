@@ -26,8 +26,14 @@ case "$rid" in
 esac
 
 if [[ "$use_uno_wayland" == "true" ]]; then
-  "$root/build/fetch-uno-wayland.sh"
-  "$root/build/clear-uno-wayland-cache.sh"
+  #  Fork cohorts (X.Y.Z-wayland.N) come from the verified MemerGamer/uno release feed and need the
+  #  pin-checked fetch. Official Uno versions (e.g. the 7.2.0-dev.4 trial, issue #227) restore from
+  #  nuget.org directly and skip the fork feed entirely.
+  fork_version="$(sed -n 's/.*<UnoWaylandVersion[^>]*>\(.*\)<\/UnoWaylandVersion>.*/\1/p' "$root/Directory.Packages.props" | head -n 1)"
+  if [[ "$fork_version" == *-wayland.* ]]; then
+    "$root/build/fetch-uno-wayland.sh"
+    "$root/build/clear-uno-wayland-cache.sh"
+  fi
 fi
 
 out="$root/artifacts/$rid"

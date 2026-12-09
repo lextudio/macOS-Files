@@ -1,6 +1,7 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using Files.App.Extensions;
 using Files.Platform.Abstractions.Appearance;
 using CommunityToolkit.WinUI.Helpers;
 using Microsoft.UI.Xaml;
@@ -304,11 +305,11 @@ namespace Files.App.ViewModels.Settings
 					// Apply the updated background resource
 					try
 					{
-						ResourcesService.SetAppThemeBackgroundColor(value.ToColor());
+						ResourcesService.SetAppThemeBackgroundColor(value.ParseColor());
 					}
 					catch
 					{
-						ResourcesService.SetAppThemeBackgroundColor("#00000000".ToColor());
+						ResourcesService.SetAppThemeBackgroundColor("#00000000".ParseColor());
 					}
 					ResourcesService.ApplyResources();
 

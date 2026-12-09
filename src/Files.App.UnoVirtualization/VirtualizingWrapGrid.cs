@@ -75,7 +75,7 @@ namespace Files.App.UnoVirtualization
 		/// </summary>
 		public void EnsureItemVisible(int index) => _layout.EnsureItemVisible(index);
 
-		private const string SupportedUnoVersionPrefix = "6.7.";
+		private const string SupportedUnoVersionPrefix = "7.2.";
 		private static string? s_unsupportedReason;
 		private static bool s_probed;
 

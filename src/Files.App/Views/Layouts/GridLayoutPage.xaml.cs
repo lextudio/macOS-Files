@@ -3,6 +3,7 @@
 
 using CommunityToolkit.WinUI;
 using Files.App.UserControls.Selection;
+using System.Globalization;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -15,6 +16,7 @@ using Windows.Storage;
 using Windows.System;
 using Windows.UI.Core;
 using WinRT;
+using XamlReader = Microsoft.UI.Xaml.Markup.XamlReader;
 
 namespace Files.App.Views.Layouts
 {
@@ -415,10 +417,10 @@ namespace Files.App.Views.Layouts
 			{
 				if (folderSettings.DirectoryGroupOption != GroupOption.None)
 				{
-					FileList.ItemsPanel = new ItemsPanelTemplate(() => new DesktopGroupedWrapPanel
-					{
-						Orientation = folderSettings.LayoutMode == FolderLayoutModes.ListView ? Orientation.Vertical : Orientation.Horizontal
-					});
+					// Uno 7 removed the ItemsPanelTemplate factory ctor, so the panel is built from markup
+					var orientation = folderSettings.LayoutMode == FolderLayoutModes.ListView ? Orientation.Vertical : Orientation.Horizontal;
+					FileList.ItemsPanel = CreateItemsPanelTemplate(
+						string.Create(CultureInfo.InvariantCulture, $"<local:DesktopGroupedWrapPanel Orientation=\"{orientation}\" />"));
 				}
 				else
 					FileList.ClearValue(ItemsControl.ItemsPanelProperty);
@@ -434,19 +436,35 @@ namespace Files.App.Views.Layouts
 				FolderLayoutModes.CardsView => new Windows.Foundation.Size(CardsViewIconBoxWidth, CardsViewIconBoxHeight + CardsViewDetailsBoxHeight),
 				_ => new Windows.Foundation.Size(ItemWidthGridView, ItemWidthGridView + 68),
 			};
-			FileList.ItemsPanel = folderSettings.DirectoryGroupOption != GroupOption.None
-				? new ItemsPanelTemplate(() => new Files.App.UnoVirtualization.GroupedVirtualizingWrapGrid
-				{
-					Orientation = wrapOrientation,
-					ProvisionalCellSize = cellSize,
-					IsHeader = item => item is ContentControl { Content: IGroupedCollectionHeader },
-				})
-				: new ItemsPanelTemplate(() => new Files.App.UnoVirtualization.VirtualizingWrapGrid
-				{
-					Orientation = wrapOrientation,
-					ProvisionalCellSize = cellSize,
-				});
+			var cellSizeText = string.Create(CultureInfo.InvariantCulture, $"{cellSize.Width},{cellSize.Height}");
+			if (folderSettings.DirectoryGroupOption != GroupOption.None)
+			{
+				// The header predicate cannot travel through XAML; the panel resolves it from its owner at realization time
+				Files.App.UnoVirtualization.GroupedVirtualizingWrapGrid.SetHeaderPredicate(
+					FileList, static item => item is ContentControl { Content: IGroupedCollectionHeader });
+				FileList.ItemsPanel = CreateItemsPanelTemplate(
+					string.Create(CultureInfo.InvariantCulture, $"<v:GroupedVirtualizingWrapGrid Orientation=\"{wrapOrientation}\" ProvisionalCellSize=\"{cellSizeText}\" />"));
+			}
+			else
+			{
+				FileList.ItemsPanel = CreateItemsPanelTemplate(
+					string.Create(CultureInfo.InvariantCulture, $"<v:VirtualizingWrapGrid Orientation=\"{wrapOrientation}\" ProvisionalCellSize=\"{cellSizeText}\" />"));
+			}
 		}
+
+		/// <summary>
+		/// Builds an <see cref="ItemsPanelTemplate"/> from markup; the factory-delegate constructors were removed in Uno 7.
+		/// </summary>
+		private static ItemsPanelTemplate CreateItemsPanelTemplate(string content) =>
+			(ItemsPanelTemplate)XamlReader.Load(
+				$$"""
+				<ItemsPanelTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+						xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+						xmlns:local="using:Files.App.Views.Layouts"
+						xmlns:v="using:Files.App.UnoVirtualization">
+					{{content}}
+				</ItemsPanelTemplate>
+				""");
 
 		[DynamicWindowsRuntimeCast(typeof(Style))]
 		private void SetItemTemplate()

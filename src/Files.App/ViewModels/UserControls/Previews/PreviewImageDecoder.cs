@@ -94,7 +94,7 @@ namespace Files.App.ViewModels.Previews
 					canvas.RotateDegrees(270);
 					break;
 			}
-			canvas.DrawBitmap(source, 0, 0);
+			canvas.DrawBitmap(source, 0, 0, new SkiaSharp.SKSamplingOptions(SkiaSharp.SKFilterMode.Nearest));
 
 			return result;
 		}

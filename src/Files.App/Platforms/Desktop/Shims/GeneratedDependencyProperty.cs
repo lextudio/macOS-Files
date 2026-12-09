@@ -1,7 +1,7 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
-namespace CommunityToolkit.WinUI
+namespace Uno.UI.Xaml
 {
 	/// <summary>
 	/// Uno-side declaration of the CommunityToolkit.Labs <c>[GeneratedDependencyProperty]</c> attribute. Implemented by

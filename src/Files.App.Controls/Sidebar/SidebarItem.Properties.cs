@@ -1,7 +1,7 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
-using CommunityToolkit.WinUI;
+using Uno.UI.Xaml;
 using WinRT;
 
 namespace Files.App.Controls

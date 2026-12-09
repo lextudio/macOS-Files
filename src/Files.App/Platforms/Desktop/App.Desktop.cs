@@ -174,7 +174,7 @@ namespace Files.App
 
 		private void Window_Activated(object sender, WindowActivatedEventArgs args)
 		{
-			var isActive = args.WindowActivationState != Windows.UI.Core.CoreWindowActivationState.Deactivated;
+			var isActive = args.WindowActivationState != WindowActivationState.Deactivated;
 
 			ActiveSessionTracker.OnActivationChanged(isActive);
 #if DESKTOP_MACOS

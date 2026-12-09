@@ -104,7 +104,7 @@ namespace Files.Platform.MacOS
 			using var tinted = new SKBitmap(source.Width, source.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
 			using (var canvas = new SKCanvas(tinted))
 			{
-				canvas.DrawBitmap(source, 0, 0);
+				canvas.DrawBitmap(source, 0, 0, new SKSamplingOptions(SKFilterMode.Nearest));
 
 				// SrcIn keeps the glyph's alpha and replaces its colour.
 				using var paint = new SKPaint { Color = color, BlendMode = SKBlendMode.SrcIn };

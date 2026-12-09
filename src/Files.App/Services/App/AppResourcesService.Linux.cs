@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 #if HAS_UNO
+using Files.App.Extensions;
 using CommunityToolkit.WinUI.Helpers;
 using Files.Platform.Abstractions.Appearance;
 using Files.Platform.Linux.Theme;
@@ -81,7 +82,7 @@ namespace Files.App.Services
 					settings.AppThemeFileAreaSecondaryBackgroundColor, settings.AppThemeInfoPaneBackgroundColor };
 				for (var i = 0; i < stored.Length; i++)
 					if (!string.IsNullOrWhiteSpace(stored[i]))
-						try { var color = stored[i].ToColor(); if (color.A != 0) colors[SurfaceKeys[i]] = color; } catch (FormatException) { }
+						try { var color = stored[i].ParseColor(); if (color.A != 0) colors[SurfaceKeys[i]] = color; } catch (FormatException) { }
 
 				var highContrast = system.HighContrast == true;
 				var mode = X11AppearanceSupport.Current.Resolve(settings.BackdropMode, highContrast);

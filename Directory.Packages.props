@@ -6,15 +6,23 @@
   <ItemGroup>
     <PackageVersion Include="ByteSize" Version="2.1.2" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-    <PackageVersion Include="CommunityToolkit.WinUI.Behaviors" Version="8.2.251219" />
-    <PackageVersion Include="CommunityToolkit.WinUI.Controls.ColorPicker" Version="8.2.251219" />
-    <PackageVersion Include="CommunityToolkit.WinUI.Controls.Primitives" Version="8.2.251219" />
-    <PackageVersion Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.2.251219" />
-    <PackageVersion Include="CommunityToolkit.WinUI.Controls.Sizers" Version="8.2.251219" />
-    <PackageVersion Include="CommunityToolkit.WinUI.Converters" Version="8.2.251219" />
-    <PackageVersion Include="CommunityToolkit.WinUI.Extensions" Version="8.2.251219" />
-    <PackageVersion Include="CommunityToolkit.WinUI.Helpers" Version="8.2.251219" />
-    <PackageVersion Include="CommunityToolkit.WinUI.Triggers" Version="8.2.251219" />
+    <!--  Toolkit trial on official Uno 7.2 (issue #227): from build 261204 on the toolkit splits per UI
+         framework — "CommunityToolkit.WinUI.*" became WindowsAppSDK-only, the Uno packages moved to the
+         "CommunityToolkit.Uno.*" ids on the CommunityToolkit-MainLatest feed (mapped in nuget.config).
+         8.3.261208-build.1986 is the newest main nightly built against Uno 7 (CommunityToolkit/Windows#916,
+         merged 2026-12-07; earliest Uno-7 build is 261207-build.1975, the merge commit itself). Its nuspec
+         targets net10.0 with Uno.WinUI 7.0.65 and the assemblies no longer reference Uno.UI.Toolkit, which
+         Uno 7 removed without a type-forwarder — the old 8.3.261203 stable's net9.0 asset still did, and its
+         GlobalStaticResources.Initialize() is what crashed the app on startup. Assembly names and namespaces
+         are unchanged (CommunityToolkit.WinUI.*.dll), so app code and XAML need no edits.  -->
+    <PackageVersion Include="CommunityToolkit.Uno.Controls.ColorPicker" Version="8.3.261208-build.1986" />
+    <PackageVersion Include="CommunityToolkit.Uno.Controls.Primitives" Version="8.3.261208-build.1986" />
+    <PackageVersion Include="CommunityToolkit.Uno.Controls.SettingsControls" Version="8.3.261208-build.1986" />
+    <PackageVersion Include="CommunityToolkit.Uno.Controls.Sizers" Version="8.3.261208-build.1986" />
+    <PackageVersion Include="CommunityToolkit.Uno.Converters" Version="8.3.261208-build.1986" />
+    <PackageVersion Include="CommunityToolkit.Uno.Extensions" Version="8.3.261208-build.1986" />
+    <PackageVersion Include="CommunityToolkit.Uno.Helpers" Version="8.3.261208-build.1986" />
+    <PackageVersion Include="CommunityToolkit.Uno.Triggers" Version="8.3.261208-build.1986" />
     <PackageVersion Include="DiscUtils.Udf" Version="0.16.13" />
     <PackageVersion Include="FluentFTP" Version="55.0.0" />
     <PackageVersion Include="LeXtudio.DevFlow.Agent.Uno" Version="0.3.0" />
@@ -26,21 +34,29 @@
     <PackageVersion Include="Microsoft.Extensions.Logging.Debug" Version="10.0.12" />
     <PackageVersion Include="OwlCore.Storage" Version="0.15.0" />
     <PackageVersion Include="Sentry" Version="6.11.0" />
-    <PackageVersion Include="SkiaSharp" Version="3.119.0" />
-    <PackageVersion Include="Svg.Skia" Version="3.7.0" />
+    <PackageVersion Include="SkiaSharp" Version="4.158.1" />
+    <PackageVersion Include="Svg.Skia" Version="5.2.5" />
     <PackageVersion Include="Tmds.DBus.Protocol" Version="0.92.0" />
-    <PackageVersion Include="SkiaSharp.NativeAssets.Linux" Version="3.119.0" />
-    <PackageVersion Include="SkiaSharp.NativeAssets.macOS" Version="3.119.0" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux" Version="4.158.1" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.macOS" Version="4.158.1" />
+    <PackageVersion Include="HarfBuzzSharp.NativeAssets.Linux" Version="15.0.0.1" />
+    <PackageVersion Include="HarfBuzzSharp.NativeAssets.macOS" Version="15.0.0.1" />
     <PackageVersion Include="SharpZipLib" Version="1.4.2" />
     <PackageVersion Include="SharpCompress" Version="1.0.0" />
     <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
     <PackageVersion Include="TagLibSharp" Version="2.3.0" />
     <PackageVersion Include="Krafs.Publicizer" Version="2.3.0" />
-    <PackageVersion Include="Uno.WinRT" Version="6.7.135" />
-    <PackageVersion Include="Uno.WinUI" Version="6.7.135" />
-    <PackageVersion Include="Uno.WinUI.Runtime.Skia.X11" Version="6.7.135" />
-    <PackageVersion Include="Uno.WinUI.Runtime.Skia.MacOS" Version="6.7.135" />
-    <PackageVersion Include="Uno.Microsoft.Xaml.Behaviors.WinUI.Managed" Version="2.4.2" />
+    <!--  The app needs the Fluent font assets: SymbolThemeFontFamily and the macOS font preload resolve
+         ms-appx:///Uno.Fonts.Fluent/Fonts/uno-fluentui-assets.ttf (see Styles/DesktopResources.xaml).
+         Uno.WinUI 7.2 pulls Uno.Fonts.Fluent >= 2.9.4 itself; the explicit 2.9.4 pin documents the app's
+         dependency and keeps the version managed (2.4.5, the old toolkit's transitive, would downgrade).  -->
+    <PackageVersion Include="Uno.Fonts.Fluent" Version="2.9.4" />
+    <PackageVersion Include="Uno.WinRT" Version="7.2.0-dev.4" />
+    <PackageVersion Include="Uno.WinUI" Version="7.2.0-dev.4" />
+    <PackageVersion Include="Uno.WinUI.Composition.Skia" Version="7.2.0-dev.4" />
+    <PackageVersion Include="Uno.WinUI.Runtime.X11" Version="7.2.0-dev.4" />
+    <PackageVersion Include="Uno.WinUI.Runtime.MacOS" Version="7.2.0-dev.4" />
+    <PackageVersion Include="Uno.Microsoft.Xaml.Behaviors.Interactivity.WinUI" Version="4.0.1" />
     <PackageVersion Include="UTF.Unknown" Version="2.7.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.9.0" />
@@ -56,23 +72,23 @@
     <PackageVersion Include="Markdig" Version="0.38.0" />
     <PackageVersion Include="ColorCode.Core" Version="2.0.15" />
   </ItemGroup>
-  <!--  Native Wayland host from the MemerGamer/uno fork; see docs/linux-port/wayland-packages.md  -->
+  <!--  Trial on official Uno (issue #227): 7.2.0-dev.4 is the first official build with the native Wayland
+       host (upstream 1ee31e1806). The fork packages (MemerGamer/uno) are gone; nuget.wayland.config,
+       build/fetch-uno-wayland.sh and the pin file are inert leftovers kept for an easy revert.  -->
   <PropertyGroup>
-    <UnoWaylandVersion Condition="'$(UnoWaylandVersion)' == ''">6.7.135-wayland.11</UnoWaylandVersion>
-    <!--  Set to true with the first UnoWaylandVersion whose X11 host drags to other apps itself (wayland/host-x11dnd); Files then stops starting its own X11 drag source.  -->
-    <FilesUnoX11NativeDrag Condition="'$(FilesUnoX11NativeDrag)' == ''">true</FilesUnoX11NativeDrag>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(FilesUseUnoWayland)' == 'true'">
-    <RestoreConfigFile Condition="'$(RestoreConfigFile)' == ''">$(MSBuildThisFileDirectory)nuget.wayland.config</RestoreConfigFile>
+    <UnoWaylandVersion Condition="'$(UnoWaylandVersion)' == ''">7.2.0-dev.4</UnoWaylandVersion>
+    <!--  The fork's X11 drag-out to other apps (wayland/host-x11dnd) is not upstream yet (official X11 host
+         returns false from StartNativeDrag), so Files keeps starting its own X11 drag source for now.  -->
+    <FilesUnoX11NativeDrag Condition="'$(FilesUnoX11NativeDrag)' == ''">false</FilesUnoX11NativeDrag>
   </PropertyGroup>
   <ItemGroup Condition="'$(FilesUseUnoWayland)' == 'true'">
-    <PackageVersion Update="Uno.WinUI" Version="$(UnoWaylandVersion)" />
-    <PackageVersion Update="Uno.WinUI.Runtime.Skia.X11" Version="$(UnoWaylandVersion)" />
-    <PackageVersion Include="Uno.WinUI.Runtime.Skia.Wayland" Version="$(UnoWaylandVersion)" />
+    <PackageVersion Include="Uno.WinUI.Runtime.Wayland" Version="$(UnoWaylandVersion)" />
   </ItemGroup>
-  <!--  Uno.Sdk rejects any Uno.WinUI other than its own release (UNOB0005); allow only the reviewed fork cohort with its unchanged 6.7.135 SDK base.
-       Runs before UnoSdkVersionCheck evaluates its condition, which is the only user of PkgUno_WinUI.  -->
-  <Target Name="_FilesAllowUnoWaylandPackages" BeforeTargets="BeforeBuild;ResolveReferences" Condition="'$(FilesUseUnoWayland)' == 'true' And '$(UnoWaylandVersion)' == '6.7.135-wayland.11' And '$(UnoVersion)' == '6.7.135' And $([System.IO.Path]::GetFileName($(PkgUno_WinUI))) == '$(UnoWaylandVersion)'">
+  <!--  No Uno.Sdk 7.2 dev exists on nuget.org yet, so global.json stays on Uno.Sdk 7.1.0-dev.63, whose
+       manifest expects Uno.WinUI 7.1.0-dev.701; its UNOB0004/UNOB0005 version check would reject the 7.2
+       cohort. Runs before UnoSdkVersionCheck evaluates its condition (the only user of PkgUno_WinUI);
+       emptying the property skips the whole check. Revert this target together with the fork pins.  -->
+  <Target Name="_FilesAllowUnoWaylandPackages" BeforeTargets="BeforeBuild;ResolveReferences" Condition="'$(UsingUnoSdk)' == 'true' And $([System.IO.Path]::GetFileName($(PkgUno_WinUI))) == '$(UnoWaylandVersion)'">
     <PropertyGroup>
       <PkgUno_WinUI />
     </PropertyGroup>

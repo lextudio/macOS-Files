@@ -1,8 +1,6 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
-using CommunityToolkit.WinUI.Helpers;
-
 namespace Files.App.Helpers
 {
 	public static class AppThemeResourcesHelper
@@ -24,21 +22,21 @@ namespace Files.App.Helpers
 			try
 			{
 				// The default (transparent) lets the Windows Mica backdrop show through; on Linux keep the solid theme fill
-				var backgroundColor = appThemeBackgroundColor.ToColor();
+				var backgroundColor = appThemeBackgroundColor.ParseColor();
 				if (!OperatingSystem.IsLinux() || backgroundColor.A != 0)
 					service.SetAppThemeBackgroundColor(backgroundColor);
 			}
 			catch
 			{
 				appearance.AppThemeBackgroundColor = "#00000000"; // reset to default
-				service.SetAppThemeBackgroundColor("#00000000".ToColor());
+				service.SetAppThemeBackgroundColor("#00000000".ParseColor());
 			}
 
 			if (!string.IsNullOrWhiteSpace(appThemeAddressBarBackgroundColor))
 			{
 				try
 				{
-					service.SetAppThemeAddressBarBackgroundColor(appThemeAddressBarBackgroundColor.ToColor());
+					service.SetAppThemeAddressBarBackgroundColor(appThemeAddressBarBackgroundColor.ParseColor());
 				}
 				catch
 				{
@@ -50,7 +48,7 @@ namespace Files.App.Helpers
 			{
 				try
 				{
-					service.SetAppThemeToolbarBackgroundColor(appThemeToolbarBackgroundColor.ToColor());
+					service.SetAppThemeToolbarBackgroundColor(appThemeToolbarBackgroundColor.ParseColor());
 				}
 				catch
 				{
@@ -62,7 +60,7 @@ namespace Files.App.Helpers
 			{
 				try
 				{
-					service.SetAppThemeSidebarBackgroundColor(appThemeSidebarBackgroundColor.ToColor());
+					service.SetAppThemeSidebarBackgroundColor(appThemeSidebarBackgroundColor.ParseColor());
 				}
 				catch
 				{
@@ -74,7 +72,7 @@ namespace Files.App.Helpers
 			{
 				try
 				{
-					service.SetAppThemeFileAreaBackgroundColor(appThemeFileAreaBackgroundColor.ToColor());
+					service.SetAppThemeFileAreaBackgroundColor(appThemeFileAreaBackgroundColor.ParseColor());
 				}
 				catch
 				{
@@ -86,7 +84,7 @@ namespace Files.App.Helpers
 			{
 				try
 				{
-					service.SetAppThemeFileAreaSecondaryBackgroundColor(appThemeFileAreaSecondaryBackgroundColor.ToColor());
+					service.SetAppThemeFileAreaSecondaryBackgroundColor(appThemeFileAreaSecondaryBackgroundColor.ParseColor());
 				}
 				catch
 				{
@@ -98,7 +96,7 @@ namespace Files.App.Helpers
 			{
 				try
 				{
-					service.SetAppThemeInfoPaneBackgroundColor(appThemeInfoPaneBackgroundColor.ToColor());
+					service.SetAppThemeInfoPaneBackgroundColor(appThemeInfoPaneBackgroundColor.ParseColor());
 				}
 				catch
 				{

@@ -27,7 +27,39 @@ namespace Files.App.UnoVirtualization
 
 		public Orientation Orientation { get; set; } = Orientation.Horizontal;
 		public Size ProvisionalCellSize { get; set; } = new(120, 140);
-		public Func<object, bool> IsHeader { get; set; } = _ => false;
+		public Func<object, bool> IsHeader { get; set; } = static _ => false;
+
+		private static readonly DependencyProperty HeaderPredicateProperty = DependencyProperty.RegisterAttached(
+			"HeaderPredicate",
+			typeof(Func<object, bool>),
+			typeof(GroupedVirtualizingWrapGrid),
+			null);
+
+		/// <summary>
+		/// Attaches the header predicate to the owning <see cref="ItemsControl"/>; Uno 7 removed the template
+		/// factory constructors, so the panel reads it from its owner when it is first measured.
+		/// </summary>
+		public static void SetHeaderPredicate(ItemsControl owner, Func<object, bool> predicate) =>
+			owner.SetValue(HeaderPredicateProperty, predicate);
+
+		private bool _headerPredicateResolved;
+
+		private void ResolveHeaderPredicate()
+		{
+			if (_headerPredicateResolved)
+				return;
+
+			_headerPredicateResolved = true;
+
+			for (DependencyObject? node = this; node is FrameworkElement element; node = element.Parent)
+			{
+				if (node is ItemsControl owner && owner.GetValue(HeaderPredicateProperty) is Func<object, bool> predicate)
+				{
+					IsHeader = predicate;
+					return;
+				}
+			}
+		}
 		public Orientation PanelScrollOrientation => Orientation == Orientation.Horizontal ? Orientation.Vertical : Orientation.Horizontal;
 		public override Orientation? PhysicalOrientation => PanelScrollOrientation;
 		public override bool WantsScrollViewerToObscureAvailableSizeBasedOnScrollBarVisibility(Orientation orientation) => PanelScrollOrientation == orientation;
@@ -35,6 +67,7 @@ namespace Files.App.UnoVirtualization
 
 		public override Size MeasureOverride(Size availableSize)
 		{
+			ResolveHeaderPredicate();
 			layout.Prepare(this, availableSize);
 			return layout.CorrectExtent(layout.MeasureOverride(availableSize), availableSize);
 		}

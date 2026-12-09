@@ -1,7 +1,7 @@
 ﻿// Copyright (c) Files Community
 // SPDX-License-Identifier: MPL-2.0
 
-using CommunityToolkit.WinUI;
+using Uno.UI.Xaml;
 
 namespace Files.App.Controls
 {
