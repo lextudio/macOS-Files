@@ -133,19 +133,48 @@ namespace Files.Platform.MacOS
 		}
 
 		/// <summary>
+		/// The <c>NSVisualEffectView</c> Uno places behind its content for a <c>SystemBackdrop</c>, or zero while
+		/// there is none. Uno creates another one each time the backdrop is set, so the value tells them apart;
+		/// it is not retained and must not be used as an object.
+		/// </summary>
+		public IntPtr BackdropView
+		{
+			get
+			{
+				var pool = MacOSObjC.AutoreleasePoolPush();
+				try
+				{
+					return FindContentSubview("NSVisualEffectView");
+				}
+				finally
+				{
+					MacOSObjC.AutoreleasePoolPop(pool);
+				}
+			}
+		}
+
+		/// <summary>
 		/// Overrides the material of the <c>NSVisualEffectView</c> Uno places behind its content for a
 		/// <c>SystemBackdrop</c>. Uno maps Mica to the near-opaque window-background materials, which show no
 		/// translucency under the extended title bar. Returns <see langword="false"/> while Uno has not
-		/// created the effect view yet, so the caller can retry.
+		/// created the effect view yet.
 		/// </summary>
 		public bool SetBackdropMaterial(long material)
 		{
-			var effectView = FindContentSubview("NSVisualEffectView");
-			if (effectView == IntPtr.Zero)
-				return false;
+			var pool = MacOSObjC.AutoreleasePoolPush();
+			try
+			{
+				var effectView = FindContentSubview("NSVisualEffectView");
+				if (effectView == IntPtr.Zero)
+					return false;
 
-			MacOSObjC.MsgVoid(effectView, MacOSObjC.Sel("setMaterial:"), (IntPtr)material);
-			return true;
+				MacOSObjC.MsgVoid(effectView, MacOSObjC.Sel("setMaterial:"), (IntPtr)material);
+				return true;
+			}
+			finally
+			{
+				MacOSObjC.AutoreleasePoolPop(pool);
+			}
 		}
 
 		/// <summary>

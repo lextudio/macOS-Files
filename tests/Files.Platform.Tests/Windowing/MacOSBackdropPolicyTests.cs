@@ -73,5 +73,42 @@ namespace Files.Platform.Tests.Windowing
 		[DataRow(MacOSBackdropKind.Acrylic, true, true)]
 		public void TheBackgroundColourIsANativeTintOnlyAboveABackdrop(MacOSBackdropKind kind, bool hasNativeWindow, bool expected)
 			=> Assert.AreEqual(expected, MacOSBackdropPolicy.UsesNativeTint(kind, hasNativeWindow));
+
+		[TestMethod]
+		[DataRow(BackdropMaterialType.ThinAcrylic, BackdropMaterialType.Acrylic)]
+		[DataRow(BackdropMaterialType.Acrylic, BackdropMaterialType.Acrylic)]
+		[DataRow(BackdropMaterialType.Mica, BackdropMaterialType.Mica)]
+		[DataRow(BackdropMaterialType.MicaAlt, BackdropMaterialType.MicaAlt)]
+		[DataRow(BackdropMaterialType.Solid, BackdropMaterialType.Solid)]
+		public void OnlyOneAcrylicMaterialIsListed(BackdropMaterialType stored, BackdropMaterialType listed)
+			=> Assert.AreEqual(listed, MacOSBackdropPolicy.ListedMaterial(stored));
+
+		[TestMethod]
+		public void TheListedMaterialHasTheSameBackdrop()
+		{
+			foreach (var material in Enum.GetValues<BackdropMaterialType>())
+				Assert.AreEqual(MacOSBackdropPolicy.KindFor(material), MacOSBackdropPolicy.KindFor(MacOSBackdropPolicy.ListedMaterial(material)), material.ToString());
+		}
+
+		[TestMethod]
+		public void TheBackdropViewIsReadyOnceUnoMadeAnotherOne()
+		{
+			// Nothing yet, and the view of the backdrop that is being replaced, are not the new view
+			Assert.IsFalse(MacOSBackdropPolicy.BackdropViewIsReady(previous: 0, current: 0, attempts: 1, maxAttempts: 30));
+			Assert.IsFalse(MacOSBackdropPolicy.BackdropViewIsReady(previous: 7, current: 7, attempts: 1, maxAttempts: 30));
+			Assert.IsFalse(MacOSBackdropPolicy.BackdropViewIsReady(previous: 7, current: 0, attempts: 1, maxAttempts: 30));
+
+			Assert.IsTrue(MacOSBackdropPolicy.BackdropViewIsReady(previous: 0, current: 7, attempts: 1, maxAttempts: 30));
+			Assert.IsTrue(MacOSBackdropPolicy.BackdropViewIsReady(previous: 7, current: 9, attempts: 1, maxAttempts: 30));
+		}
+
+		[TestMethod]
+		public void TheWaitForTheBackdropViewEnds()
+		{
+			// Uno may keep the view, or a new one may get the old address: the wait must not go on for ever
+			Assert.IsFalse(MacOSBackdropPolicy.BackdropViewIsReady(previous: 7, current: 7, attempts: 29, maxAttempts: 30));
+			Assert.IsTrue(MacOSBackdropPolicy.BackdropViewIsReady(previous: 7, current: 7, attempts: 30, maxAttempts: 30));
+			Assert.IsTrue(MacOSBackdropPolicy.BackdropViewIsReady(previous: 0, current: 0, attempts: 30, maxAttempts: 30));
+		}
 	}
 }

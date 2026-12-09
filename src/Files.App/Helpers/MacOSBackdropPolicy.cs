@@ -40,6 +40,21 @@ namespace Files.App.Helpers
 		public static bool UsesSolidWindowBackground(MacOSBackdropKind kind)
 			=> kind == MacOSBackdropKind.None;
 
+		/// <summary>
+		/// Returns the material shown as selected in the settings. Both acrylic materials give the same backdrop on
+		/// macOS, so only one of them is listed there.
+		/// </summary>
+		public static BackdropMaterialType ListedMaterial(BackdropMaterialType material)
+			=> material == BackdropMaterialType.ThinAcrylic ? BackdropMaterialType.Acrylic : material;
+
+		/// <summary>
+		/// Returns whether the native view of a backdrop that was just set can be customised. Uno creates it a
+		/// moment after the backdrop is set, and until then the view of the previous backdrop may still be found,
+		/// so the caller waits for another view and gives up after <paramref name="maxAttempts"/> tries.
+		/// </summary>
+		public static bool BackdropViewIsReady(nint previous, nint current, int attempts, int maxAttempts)
+			=> attempts >= maxAttempts || (current != 0 && current != previous);
+
 		/// <summary>Returns whether Uno's material is replaced natively: its Mica materials are nearly opaque.</summary>
 		public static bool OverridesMaterial(MacOSBackdropKind kind)
 			=> kind is MacOSBackdropKind.Mica or MacOSBackdropKind.MicaAlt;
