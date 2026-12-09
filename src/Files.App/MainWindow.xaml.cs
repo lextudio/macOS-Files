@@ -288,10 +288,7 @@ namespace Files.App
 					Ioc.Default.GetRequiredService<IAppThemeModeService>().SetAppThemeMode(this, callThemeModeChangedEvent: false);
 				}
 
-#if DESKTOP_MACOS
-				// macOS has its own backdrop (MainWindow.MacOS.cs): AppSystemBackdrop does nothing there
-				InitializeChrome();
-#else
+#if !DESKTOP_MACOS
 				if (SystemBackdrop is null && !OperatingSystem.IsLinux())
 				{
 					// Initialize the active material directly instead of transitioning from its inactive fallback.

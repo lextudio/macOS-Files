@@ -48,13 +48,17 @@ namespace Files.Platform.MacOS
 		/// <returns>Whether the window's style changed, which can make AppKit rebuild its content views.</returns>
 		public bool ExtendContentIntoTitleBar(bool extend)
 		{
-			if (_window == IntPtr.Zero || _extended == extend)
+			if (_window == IntPtr.Zero)
 				return false;
 
 			var pool = MacOSObjC.AutoreleasePoolPush();
 			try
 			{
-				var style = StyleMask((ulong)MacOSObjC.MsgUInt(_window, MacOSObjC.Sel("styleMask")), extend);
+				// The window is asked rather than a flag kept here: Uno sets the style mask again at times
+				var current = (ulong)MacOSObjC.MsgUInt(_window, MacOSObjC.Sel("styleMask"));
+				var style = StyleMask(current, extend);
+				if (style == current && _extended == extend)
+					return false;
 
 				MacOSObjC.MsgVoid(_window, MacOSObjC.Sel("setStyleMask:"), (IntPtr)style);
 				MacOSObjC.MsgVoid(_window, MacOSObjC.Sel("setTitlebarAppearsTransparent:"), extend ? (IntPtr)1 : IntPtr.Zero);

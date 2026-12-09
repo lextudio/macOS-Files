@@ -91,7 +91,9 @@ namespace Files.App
 		}
 
 		/// <summary>
-		/// Sets the window backdrop for the material chosen in the settings. Uno creates a native
+		/// Sets the window backdrop for the material chosen in the settings. This runs from
+		/// <see cref="InitializeChrome"/>, which is first called once the window is shown: Uno 7.2 sets the window's
+		/// style again when it shows the window, which would undo an extension made before. Uno creates a native
 		/// <c>NSVisualEffectView</c> only for its built-in <c>MicaBackdrop</c> and <c>DesktopAcrylicBackdrop</c>, and
 		/// creates a new one each time the backdrop is set, so it is set only when something changed.
 		/// </summary>
