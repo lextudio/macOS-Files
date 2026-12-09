@@ -32,9 +32,6 @@ namespace Files.App
 		// Uno compares brushes by value and their colour changes here, so they are told apart by reference
 		private readonly Dictionary<SolidColorBrush, Windows.UI.Color> _macThemedBackgrounds = new(ReferenceEqualityComparer.Instance);
 
-		/// <summary>The NSVisualEffectView material used for Mica: the translucent title-bar material (Uno's default is near-opaque).</summary>
-		private const long MacMicaMaterial = 3;
-
 		/// <inheritdoc cref="MainWindow.Linux.cs"/>
 		public bool UseClientSideDecorations => OperatingSystem.IsMacOS() &&
 			Ioc.Default.GetRequiredService<ILocalSettingsStore>().Get("UseClientSideDecorations", true);
@@ -175,7 +172,7 @@ namespace Files.App
 			{
 				MacOSBackdropKind.Mica => new MicaBackdrop { Kind = MicaKind.Base },
 				MacOSBackdropKind.MicaAlt => new MicaBackdrop { Kind = MicaKind.BaseAlt },
-				MacOSBackdropKind.Acrylic => new DesktopAcrylicBackdrop(),
+				MacOSBackdropKind.Acrylic or MacOSBackdropKind.ThinAcrylic => new DesktopAcrylicBackdrop(),
 				_ => null,
 			};
 			ApplyMacBackdropNative(kind, previousView);
@@ -272,8 +269,8 @@ namespace Files.App
 					return;
 
 				timer.Stop();
-				if (MacOSBackdropPolicy.OverridesMaterial(kind))
-					_macChrome?.SetBackdropMaterial(MacMicaMaterial);
+				if (MacOSBackdropPolicy.NativeMaterial(kind) is { } material)
+					_macChrome?.SetBackdropMaterial(material);
 
 				ApplyMacBackgroundTint();
 			};

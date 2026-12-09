@@ -131,18 +131,12 @@ namespace Files.App.ViewModels.Settings
 			if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
 			{
 				BackdropMaterialTypes.Add(BackdropMaterialType.Acrylic, Strings.Acrylic.GetLocalizedResource());
-				// macOS has one acrylic material
-				if (!OperatingSystem.IsMacOS())
-					BackdropMaterialTypes.Add(BackdropMaterialType.ThinAcrylic, Strings.ThinAcrylic.GetLocalizedResource());
+				BackdropMaterialTypes.Add(BackdropMaterialType.ThinAcrylic, Strings.ThinAcrylic.GetLocalizedResource());
 				BackdropMaterialTypes.Add(BackdropMaterialType.Mica, Strings.Mica.GetLocalizedResource());
 				BackdropMaterialTypes.Add(BackdropMaterialType.MicaAlt, Strings.MicaAlt.GetLocalizedResource());
 			}
 
-			var storedBackdropMaterial = UserSettingsService.AppearanceSettingsService.AppThemeBackdropMaterial;
-			if (OperatingSystem.IsMacOS())
-				storedBackdropMaterial = MacOSBackdropPolicy.ListedMaterial(storedBackdropMaterial);
-
-			selectedBackdropMaterial = BackdropMaterialTypes[storedBackdropMaterial];
+			selectedBackdropMaterial = BackdropMaterialTypes[UserSettingsService.AppearanceSettingsService.AppThemeBackdropMaterial];
 
 			AppThemeResources = AppThemeResourceFactory.AppThemeResources;
 			selectedAppThemeResources = AppThemeResources[0];

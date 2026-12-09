@@ -12,17 +12,19 @@ namespace Files.App.Helpers
 		Mica,
 		MicaAlt,
 		Acrylic,
+		ThinAcrylic,
 	}
 
 	/// <summary>The decisions about the macOS window backdrop that need neither AppKit nor a window.</summary>
 	public static class MacOSBackdropPolicy
 	{
-		/// <summary>Returns the backdrop for a material from the settings. macOS has one acrylic material.</summary>
+		/// <summary>Returns the backdrop for a material from the settings.</summary>
 		public static MacOSBackdropKind KindFor(BackdropMaterialType material) => material switch
 		{
 			BackdropMaterialType.Mica => MacOSBackdropKind.Mica,
 			BackdropMaterialType.MicaAlt => MacOSBackdropKind.MicaAlt,
-			BackdropMaterialType.Acrylic or BackdropMaterialType.ThinAcrylic => MacOSBackdropKind.Acrylic,
+			BackdropMaterialType.Acrylic => MacOSBackdropKind.Acrylic,
+			BackdropMaterialType.ThinAcrylic => MacOSBackdropKind.ThinAcrylic,
 			_ => MacOSBackdropKind.None,
 		};
 
@@ -41,13 +43,6 @@ namespace Files.App.Helpers
 			=> kind == MacOSBackdropKind.None;
 
 		/// <summary>
-		/// Returns the material shown as selected in the settings. Both acrylic materials give the same backdrop on
-		/// macOS, so only one of them is listed there.
-		/// </summary>
-		public static BackdropMaterialType ListedMaterial(BackdropMaterialType material)
-			=> material == BackdropMaterialType.ThinAcrylic ? BackdropMaterialType.Acrylic : material;
-
-		/// <summary>
 		/// Returns whether the native view of a backdrop that was just set can be customised. Uno creates it a
 		/// moment after the backdrop is set, and until then the view of the previous backdrop may still be found,
 		/// so the caller waits for another view and gives up after <paramref name="maxAttempts"/> tries.
@@ -55,9 +50,19 @@ namespace Files.App.Helpers
 		public static bool BackdropViewIsReady(nint previous, nint current, int attempts, int maxAttempts)
 			=> attempts >= maxAttempts || (current != 0 && current != previous);
 
-		/// <summary>Returns whether Uno's material is replaced natively: its Mica materials are nearly opaque.</summary>
-		public static bool OverridesMaterial(MacOSBackdropKind kind)
-			=> kind is MacOSBackdropKind.Mica or MacOSBackdropKind.MicaAlt;
+		/// <summary>
+		/// Returns the <c>NSVisualEffectMaterial</c> shown for a backdrop, or <see langword="null"/> without one.
+		/// Uno's own choice is replaced: its Mica materials are nearly opaque, and it shows both acrylic materials
+		/// the same. AppKit's materials are fixed, so these are the nearest to the Windows ones, from the least to
+		/// the most see-through: title bar (3) for Mica, popover (6) for Acrylic, HUD window (13) for Thin Acrylic.
+		/// </summary>
+		public static long? NativeMaterial(MacOSBackdropKind kind) => kind switch
+		{
+			MacOSBackdropKind.Mica or MacOSBackdropKind.MicaAlt => 3,
+			MacOSBackdropKind.Acrylic => 6,
+			MacOSBackdropKind.ThinAcrylic => 13,
+			_ => null,
+		};
 
 		/// <summary>
 		/// Returns whether the theme background colour is drawn as a native tint above the backdrop. Without a

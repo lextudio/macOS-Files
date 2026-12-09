@@ -15,7 +15,7 @@ namespace Files.Platform.Tests.Windowing
 		[DataRow(BackdropMaterialType.Mica, MacOSBackdropKind.Mica)]
 		[DataRow(BackdropMaterialType.MicaAlt, MacOSBackdropKind.MicaAlt)]
 		[DataRow(BackdropMaterialType.Acrylic, MacOSBackdropKind.Acrylic)]
-		[DataRow(BackdropMaterialType.ThinAcrylic, MacOSBackdropKind.Acrylic)]
+		[DataRow(BackdropMaterialType.ThinAcrylic, MacOSBackdropKind.ThinAcrylic)]
 		public void EachMaterialHasItsBackdrop(BackdropMaterialType material, MacOSBackdropKind expected)
 			=> Assert.AreEqual(expected, MacOSBackdropPolicy.KindFor(material));
 
@@ -24,6 +24,7 @@ namespace Files.Platform.Tests.Windowing
 		[DataRow(MacOSBackdropKind.Mica, false)]
 		[DataRow(MacOSBackdropKind.MicaAlt, false)]
 		[DataRow(MacOSBackdropKind.Acrylic, false)]
+		[DataRow(MacOSBackdropKind.ThinAcrylic, false)]
 		public void OnlyAWindowWithoutABackdropGetsASolidBackground(MacOSBackdropKind kind, bool expected)
 			=> Assert.AreEqual(expected, MacOSBackdropPolicy.UsesSolidWindowBackground(kind));
 
@@ -58,12 +59,32 @@ namespace Files.Platform.Tests.Windowing
 		}
 
 		[TestMethod]
-		[DataRow(MacOSBackdropKind.None, false)]
-		[DataRow(MacOSBackdropKind.Mica, true)]
-		[DataRow(MacOSBackdropKind.MicaAlt, true)]
-		[DataRow(MacOSBackdropKind.Acrylic, false)]
-		public void OnlyTheMicaMaterialsAreReplacedNatively(MacOSBackdropKind kind, bool expected)
-			=> Assert.AreEqual(expected, MacOSBackdropPolicy.OverridesMaterial(kind));
+		public void EveryBackdropHasItsNativeMaterial()
+		{
+			Assert.IsNull(MacOSBackdropPolicy.NativeMaterial(MacOSBackdropKind.None));
+			foreach (var kind in Enum.GetValues<MacOSBackdropKind>())
+			{
+				if (kind != MacOSBackdropKind.None)
+					Assert.IsNotNull(MacOSBackdropPolicy.NativeMaterial(kind), kind.ToString());
+			}
+		}
+
+		[TestMethod]
+		public void TheTwoAcrylicMaterialsLookDifferent()
+		{
+			// Uno shows both the same; Thin Acrylic is the more see-through one, and neither is the Mica material
+			var mica = MacOSBackdropPolicy.NativeMaterial(MacOSBackdropKind.Mica);
+			var acrylic = MacOSBackdropPolicy.NativeMaterial(MacOSBackdropKind.Acrylic);
+			var thin = MacOSBackdropPolicy.NativeMaterial(MacOSBackdropKind.ThinAcrylic);
+			Assert.AreNotEqual(acrylic, thin);
+			Assert.AreNotEqual(mica, acrylic);
+			Assert.AreNotEqual(mica, thin);
+			Assert.AreEqual(mica, MacOSBackdropPolicy.NativeMaterial(MacOSBackdropKind.MicaAlt));
+		}
+
+		[TestMethod]
+		public void SwitchingBetweenTheAcrylicMaterialsSetsTheBackdropAgain()
+			=> Assert.IsTrue(MacOSBackdropPolicy.NeedsNewBackdrop(MacOSBackdropKind.Acrylic, MacOSBackdropKind.ThinAcrylic, contentViewsRebuilt: false));
 
 		[TestMethod]
 		[DataRow(MacOSBackdropKind.None, true, false)]
@@ -73,22 +94,6 @@ namespace Files.Platform.Tests.Windowing
 		[DataRow(MacOSBackdropKind.Acrylic, true, true)]
 		public void TheBackgroundColourIsANativeTintOnlyAboveABackdrop(MacOSBackdropKind kind, bool hasNativeWindow, bool expected)
 			=> Assert.AreEqual(expected, MacOSBackdropPolicy.UsesNativeTint(kind, hasNativeWindow));
-
-		[TestMethod]
-		[DataRow(BackdropMaterialType.ThinAcrylic, BackdropMaterialType.Acrylic)]
-		[DataRow(BackdropMaterialType.Acrylic, BackdropMaterialType.Acrylic)]
-		[DataRow(BackdropMaterialType.Mica, BackdropMaterialType.Mica)]
-		[DataRow(BackdropMaterialType.MicaAlt, BackdropMaterialType.MicaAlt)]
-		[DataRow(BackdropMaterialType.Solid, BackdropMaterialType.Solid)]
-		public void OnlyOneAcrylicMaterialIsListed(BackdropMaterialType stored, BackdropMaterialType listed)
-			=> Assert.AreEqual(listed, MacOSBackdropPolicy.ListedMaterial(stored));
-
-		[TestMethod]
-		public void TheListedMaterialHasTheSameBackdrop()
-		{
-			foreach (var material in Enum.GetValues<BackdropMaterialType>())
-				Assert.AreEqual(MacOSBackdropPolicy.KindFor(material), MacOSBackdropPolicy.KindFor(MacOSBackdropPolicy.ListedMaterial(material)), material.ToString());
-		}
 
 		[TestMethod]
 		public void TheBackdropViewIsReadyOnceUnoMadeAnotherOne()
