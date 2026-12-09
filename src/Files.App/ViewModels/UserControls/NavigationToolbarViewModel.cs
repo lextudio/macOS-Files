@@ -688,8 +688,7 @@ namespace Files.App.ViewModels.UserControls
 							shellPage.CurrentPageType == typeof(HomePage)
 								? Constants.UserEnvironmentPaths.HomePath
 								: shellViewModel.WorkingDirectory;
-						var pathText = PathText
-							?? throw new InvalidOperationException("The navigation path has not been initialized.");
+						var pathText = PathText ?? path;
 
 						if (await LaunchApplicationFromPath(pathText, workingDir))
 							return true;
@@ -882,6 +881,10 @@ namespace Files.App.ViewModels.UserControls
 
 		private static string NormalizePathInput(string currentInput, bool isFtp)
 		{
+			// PowerShell prefixes network locations with the name of its file system provider
+			if (currentInput.StartsWith(CommandLineParser.PowerShellFileSystemPrefix, StringComparison.OrdinalIgnoreCase))
+				currentInput = currentInput[CommandLineParser.PowerShellFileSystemPrefix.Length..];
+
 			// POSIX paths are already normalized; the Windows separator rewrite would corrupt them.
 			if (!OperatingSystem.IsWindows())
 			{
