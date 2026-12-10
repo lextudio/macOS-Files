@@ -70,16 +70,19 @@ namespace Files.Platform.Tests.Windowing
 		}
 
 		[TestMethod]
-		public void TheTwoAcrylicMaterialsLookDifferent()
+		public void EveryBackdropLooksDifferent()
 		{
-			// Uno shows both the same; Thin Acrylic is the more see-through one, and neither is the Mica material
+			// Uno shows both acrylic materials the same, and both Mica materials nearly opaque
 			var mica = MacOSBackdropPolicy.NativeMaterial(MacOSBackdropKind.Mica);
 			var acrylic = MacOSBackdropPolicy.NativeMaterial(MacOSBackdropKind.Acrylic);
 			var thin = MacOSBackdropPolicy.NativeMaterial(MacOSBackdropKind.ThinAcrylic);
 			Assert.AreNotEqual(acrylic, thin);
 			Assert.AreNotEqual(mica, acrylic);
 			Assert.AreNotEqual(mica, thin);
-			Assert.AreEqual(mica, MacOSBackdropPolicy.NativeMaterial(MacOSBackdropKind.MicaAlt));
+			var micaAlt = MacOSBackdropPolicy.NativeMaterial(MacOSBackdropKind.MicaAlt);
+			Assert.AreNotEqual(mica, micaAlt);
+			Assert.AreNotEqual(micaAlt, acrylic);
+			Assert.AreNotEqual(micaAlt, thin);
 		}
 
 		[TestMethod]

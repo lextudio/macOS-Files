@@ -54,11 +54,13 @@ namespace Files.App.Helpers
 		/// Returns the <c>NSVisualEffectMaterial</c> shown for a backdrop, or <see langword="null"/> without one.
 		/// Uno's own choice is replaced: its Mica materials are nearly opaque, and it shows both acrylic materials
 		/// the same. AppKit's materials are fixed, so these are the nearest to the Windows ones, from the least to
-		/// the most see-through: title bar (3) for Mica, popover (6) for Acrylic, HUD window (13) for Thin Acrylic.
+		/// the most see-through: title bar (3) for Mica, menu (5) for Mica Alt, popover (6) for Acrylic and
+		/// HUD window (13) for Thin Acrylic.
 		/// </summary>
 		public static long? NativeMaterial(MacOSBackdropKind kind) => kind switch
 		{
-			MacOSBackdropKind.Mica or MacOSBackdropKind.MicaAlt => 3,
+			MacOSBackdropKind.Mica => 3,
+			MacOSBackdropKind.MicaAlt => 5,
 			MacOSBackdropKind.Acrylic => 6,
 			MacOSBackdropKind.ThinAcrylic => 13,
 			_ => null,
