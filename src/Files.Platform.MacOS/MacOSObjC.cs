@@ -118,6 +118,8 @@ namespace Files.Platform.MacOS
 
 		public static void MsgVoid(IntPtr receiver, nint selector, IntPtr arg1, IntPtr arg2, IntPtr arg3) => objc_msgSend_v3(receiver, selector, arg1, arg2, arg3);
 
+		public static void MsgVoid(IntPtr receiver, nint selector, IntPtr arg1, IntPtr arg2, IntPtr arg3, IntPtr arg4) => objc_msgSend_v4(receiver, selector, arg1, arg2, arg3, arg4);
+
 		/// <summary>Sends a message whose only argument is an <c>NSRect</c> (e.g. <c>initWithFrame:</c>).</summary>
 		public static IntPtr MsgRect(IntPtr receiver, nint selector, CGRect rect) => objc_msgSend_rect(receiver, selector, rect);
 
@@ -202,6 +204,9 @@ namespace Files.Platform.MacOS
 
 		[LibraryImport(ObjC, EntryPoint = "objc_msgSend")]
 		private static partial void objc_msgSend_v3(IntPtr receiver, nint selector, IntPtr arg1, IntPtr arg2, IntPtr arg3);
+
+		[LibraryImport(ObjC, EntryPoint = "objc_msgSend")]
+		private static partial void objc_msgSend_v4(IntPtr receiver, nint selector, IntPtr arg1, IntPtr arg2, IntPtr arg3, IntPtr arg4);
 
 		[LibraryImport(ObjC, EntryPoint = "objc_msgSend")]
 		private static partial IntPtr objc_msgSend_rect(IntPtr receiver, nint selector, CGRect rect);

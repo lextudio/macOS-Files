@@ -23,6 +23,14 @@ namespace Files.Platform.Tests.Windowing
 		}
 
 		[TestMethod]
+		public void TheBackdropIsShownWhileTheAppIsActive()
+		{
+			// NSVisualEffectStateActive, and NSVisualEffectStateFollowsWindowActiveState for a background app
+			Assert.AreEqual(1L, MacOSWindowChrome.BackdropStateFor(appIsActive: true));
+			Assert.AreEqual(0L, MacOSWindowChrome.BackdropStateFor(appIsActive: false));
+		}
+
+		[TestMethod]
 		public void AWindowWithTabsIsMinimisedInsteadOfClosed()
 		{
 			Assert.IsTrue(MacOSWindowChrome.MinimisesOnClose(openTabs: 1, fullScreen: false));

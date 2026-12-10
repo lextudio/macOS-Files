@@ -272,6 +272,8 @@ namespace Files.App
 				if (MacOSBackdropPolicy.NativeMaterial(kind) is { } material)
 					_macChrome?.SetBackdropMaterial(material);
 
+				// Uno created another backdrop view, which starts in the default state
+				_macChrome?.SyncBackdropStateWithApp();
 				ApplyMacBackgroundTint();
 			};
 			_macBackdropTimer.Start();

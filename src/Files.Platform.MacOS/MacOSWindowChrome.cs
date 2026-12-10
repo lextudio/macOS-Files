@@ -38,7 +38,12 @@ namespace Files.Platform.MacOS
 				return null;
 
 			var window = MacOSObjC.GetKeyOrMainWindow();
-			return window == IntPtr.Zero ? null : new MacOSWindowChrome(window);
+			if (window == IntPtr.Zero)
+				return null;
+
+			var chrome = new MacOSWindowChrome(window);
+			MacOSAppActivation.Watch(chrome);
+			return chrome;
 		}
 
 		/// <summary>Gets whether the content is currently extended under the title bar.</summary>
@@ -125,6 +130,42 @@ namespace Files.Platform.MacOS
 				var name = MacOSObjC.NSString(dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua);
 				var appearance = MacOSObjC.Msg(MacOSObjC.Class("NSAppearance"), MacOSObjC.Sel("appearanceNamed:"), name);
 				MacOSObjC.MsgVoid(application, MacOSObjC.Sel("setAppearance:"), appearance);
+			}
+			finally
+			{
+				MacOSObjC.AutoreleasePoolPop(pool);
+			}
+		}
+
+		/// <summary>
+		/// The <c>NSVisualEffectView</c> state for the backdrop: always active (1) while the app is active, and
+		/// following the window (0) otherwise, which shows the backdrop of a background app opaque as usual.
+		/// </summary>
+		public static long BackdropStateFor(bool appIsActive) => appIsActive ? 1 : 0;
+
+		/// <summary>
+		/// Sets the state of the backdrop view from whether the app is active. By default the view follows the
+		/// window, and shows the backdrop only while the window is key. A click that brings the app back does
+		/// not always make Uno's window key again, which left the backdrop opaque in the frontmost app. Called
+		/// when the app is activated or deactivated (see <see cref="MacOSAppActivation"/>) and after Uno
+		/// creates another backdrop view.
+		/// </summary>
+		public void SyncBackdropStateWithApp()
+		{
+			if (_window == IntPtr.Zero)
+				return;
+
+			var pool = MacOSObjC.AutoreleasePoolPush();
+			try
+			{
+				var effectView = FindContentSubview("NSVisualEffectView");
+				var application = MacOSObjC.Msg(MacOSObjC.Class("NSApplication"), MacOSObjC.Sel("sharedApplication"));
+				if (effectView == IntPtr.Zero || application == IntPtr.Zero)
+					return;
+
+				// An objc BOOL is returned in the low byte
+				var active = (MacOSObjC.MsgUInt(application, MacOSObjC.Sel("isActive")) & 0xff) != 0;
+				MacOSObjC.MsgVoid(effectView, MacOSObjC.Sel("setState:"), (IntPtr)BackdropStateFor(active));
 			}
 			finally
 			{
@@ -243,6 +284,7 @@ namespace Files.Platform.MacOS
 
 		public void Dispose()
 		{
+			MacOSAppActivation.Unwatch(this);
 			if (_tintView != IntPtr.Zero)
 			{
 				MacOSObjC.MsgVoid(_tintView, MacOSObjC.Sel("removeFromSuperview"));
